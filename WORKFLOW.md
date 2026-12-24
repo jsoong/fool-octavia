@@ -1,0 +1,22 @@
+# How Fool Octavia was made
+
+This is the honest record of which tool did what. It becomes the methodology write-up and the entry for the workflow prize.
+
+## Where it started
+
+The first playable version was a prototype made in a chat with Claude, before this repository existed. It was the second game: the first one was dropped because it was not fun to play. The first commit here contains that prototype, set up as a project with automatic checks. The checks and the job descriptions in `prompts/` were also written with Claude.
+
+The work after that first commit happens in WebStorm. The log below says which tool did each part.
+
+## Log
+
+| Date | Job | Tool | What it did | What I changed, rejected or noticed | Checks |
+|---|---|---|---|---|---|
+
+## Moments worth telling
+
+Add these as they happen, with a screenshot in `docs/evidence/`.
+
+- A time the agent got something wrong, and how the checks or the review caught it.
+- A change that came from watching someone play.
+- Something the debugger or profiler showed.

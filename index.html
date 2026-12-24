@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fool Octavia</title>
+    <meta
+      name="description"
+      content="A quick 3D penalty shootout against Octavia, an octopus goalkeeper who learns where you shoot, watches your aim and pulls on another glove every three goals. Fake her out with a mouse or finger, read her eyes, shoot balloons for powers, and beat eight rounds to win. Arcade browser game with a toy theater look."
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="c" aria-label="Penalty shootout. Point at the goal and click or tap to shoot."></canvas>
+    <div id="load">Setting the stage</div>
+    <div id="hud" hidden>
+      <div>
+        <div id="hearts" role="img"></div>
+        <div id="stars" aria-hidden="true"></div>
+      </div>
+      <div id="mid">
+        <div id="score" aria-live="off">0</div>
+        <div id="next"></div>
+        <div id="combo"></div>
+      </div>
+      <div id="gloves" role="img"></div>
+    </div>
+    <div id="power"></div>
+    <div id="pops" aria-live="polite"></div>
+    <section id="title" class="card">
+      <h1>Fool Octavia</h1>
+      <p>
+        Click where you want to shoot. Every 3 goals, Octavia pulls on another glove. She learns your habits
+        and watches your aim, but her eyes give her away. Beat all eight gloves to win.
+      </p>
+      <button id="play" class="go">Play</button>
+      <p class="small" id="best0"></p>
+    </section>
+    <section id="over" class="card" hidden>
+      <h2 id="head"></h2>
+      <div id="final">0</div>
+      <p id="line"></p>
+      <button id="again" class="go">Play again</button>
+      <p class="small"><span id="best"></span>. The glow is where she expected your next shot.</p>
+    </section>
+    <button id="mute">Sound on</button>
+    <script type="module" src="/src/game.js"></script>
+  </body>
+</html>

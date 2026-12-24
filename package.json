@@ -1,0 +1,30 @@
+{
+  "name": "fool-octavia",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A 3D penalty shootout against an octopus goalkeeper who learns your habits.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "format": "prettier --write src index.html screen.html --no-error-on-unmatched-pattern --log-level warn",
+    "check": "node tools/check.mjs",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "bots": "playwright test --config tools/bots.config.mjs",
+    "record": "node tools/record.mjs"
+  },
+  "dependencies": {
+    "@fontsource/fredoka": "5.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "prettier": "3.10.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
