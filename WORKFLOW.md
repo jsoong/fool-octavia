@@ -15,7 +15,9 @@ The work after that first commit happens in WebStorm. The log below says which t
 | 2026-12-24 | 1 | Junie (gpt-6-luna) | Added the shot-by-shot stats report and live reading meter. |  | npm run format; npm run check 1 |
 | 2026-12-24 | 1b | Junie (gpt-6-luna) | Improved shot tips and moved the reading meter above the goal. |  | npm run format; npm run check 1 |
 | 2026-12-24 | 1c | Junie (gpt-6-luna) | Repositioned the game display around the goal and added a shrinking aim timer. |  | npm run format; npm run check 1 |
+| 2026-12-24 | 1d | Junie (gpt-6-luna) | Scoped reading-meter colors to the fill, clarified the combo badge, and changed the aim timer to a shrinking ring. |  | npm run format; npm run check 1 |
 | 2026-12-24 | 2 | Junie (gpt-6-luna) | Moved the shared helpers, mutable state and audio into their own modules. |  | npm run format; npm run check 2 |
+| 2026-12-24 | 2 | Junie (gpt-6-luna) | Extracted shared helpers, game state, and sound/music into `base.js`, `state.js`, and `sound.js`. |  | npm run format; npm run check 2 |
 
 ## Moments worth telling
 

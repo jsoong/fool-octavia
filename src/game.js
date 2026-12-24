@@ -1,27 +1,9 @@
 import * as T from 'three';
 import { Brain, judge, glovesFor, clockFor, GOAL, GRID, REACH, ROUNDS, TO_WIN } from './brain.js';
+import { $, V, lerp, clamp, rnd, C, lite, calm } from './base.js';
+import { S, LAG, fx } from './state.js';
+import { audio, SFX, music, A, master } from './sound.js';
 import { report, reading } from './stats.js';
-const $ = (id) => document.getElementById(id),
-  V = (x, y, z) => new T.Vector3(x, y, z),
-  lerp = T.MathUtils.lerp,
-  clamp = T.MathUtils.clamp,
-  rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
-const C = {
-  pitch: '#1f6b45',
-  pitch2: '#267a50',
-  cream: '#fff1d6',
-  coral: '#ff6f59',
-  coralLight: '#ffb59c',
-  teal: '#0f8f8c',
-  glove: '#2b63f0',
-  gold: '#ffc233',
-  plum: '#3b1537',
-  plum2: '#5c2150',
-  curtain: '#a3213f',
-};
-// Tests set window.testMode before the page loads. 'step' moves time by hand, 'rules' also skips all drawing.
-const lite = window.testMode === 'rules';
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- stage ----------
 const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
@@ -34,17 +16,16 @@ const scene = new T.Scene();
 scene.background = new T.Color(C.plum);
 scene.fog = new T.Fog(C.plum, 22, 44);
 const cam = new T.PerspectiveCamera(38, 1, 0.1, 80);
-let camZ = 13;
 function size() {
   const w = innerWidth,
     h = innerHeight;
   R.setSize(w, h, false);
   cam.aspect = w / h;
-  camZ = Math.max(12.4, 4.9 / (Math.tan(T.MathUtils.degToRad(19)) * cam.aspect));
-  scene.fog.near = camZ + 9;
-  scene.fog.far = camZ + 31;
+  fx.camZ = Math.max(12.4, 4.9 / (Math.tan(T.MathUtils.degToRad(19)) * cam.aspect));
+  scene.fog.near = fx.camZ + 9;
+  scene.fog.far = fx.camZ + 31;
   cam.updateProjectionMatrix();
-  cam.position.set(0, 2.35, camZ);
+  cam.position.set(0, 2.35, fx.camZ);
   cam.lookAt(0, 1.65, 0);
   cam.updateMatrixWorld();
   const screenY = (point) => Math.round(((1 - point.project(cam).y) * h) / 2),
@@ -210,15 +191,14 @@ for (const s of [-1, 1]) {
   n.rotation.x = Math.PI / 2;
   G.add(n);
 }
-let ripple = null;
 function rippleNet(t) {
   const p = net.geometry.attributes.position,
     a = p.array;
   for (let i = 0; i < p.count; i++) {
     let z = Math.sin(t * 1.3 + netRest[i * 3] * 1.1) * 0.025;
-    if (ripple) {
-      const d = Math.hypot(netRest[i * 3] - ripple.x, netRest[i * 3 + 1] + H / 2 - ripple.y);
-      z -= ripple.a * Math.exp(-d * d * 0.9) * Math.cos(ripple.t * 13 - d * 2.2);
+    if (fx.ripple) {
+      const d = Math.hypot(netRest[i * 3] - fx.ripple.x, netRest[i * 3 + 1] + H / 2 - fx.ripple.y);
+      z -= fx.ripple.a * Math.exp(-d * d * 0.9) * Math.cos(fx.ripple.t * 13 - d * 2.2);
     }
     a[i * 3 + 2] = z;
   }
@@ -321,10 +301,9 @@ for (let i = 0; i < crowdN; i++) {
   );
 }
 scene.add(crowd, eyesI);
-let cheer = 0;
 function moveCrowd(t) {
   fans.forEach((f, i) => {
-    const hop = Math.abs(Math.sin(t * (3 + cheer * 6) * f.k + f.p)) * (0.05 + cheer * 0.55);
+    const hop = Math.abs(Math.sin(t * (3 + fx.cheer * 6) * f.k + f.p)) * (0.05 + fx.cheer * 0.55);
     O.position.set(f.x, f.y + hop, f.z);
     O.rotation.set(0, 0, Math.sin(t * 2 + f.p) * 0.07);
     O.scale.set(f.s * (1 - hop * 0.12), f.s * (1.12 + hop * 0.2), f.s);
@@ -671,14 +650,9 @@ const ring = new T.Mesh(
 ring.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
 ring.position.set(0, 0.03, 5.6);
 scene.add(ring);
-const aimClock = new T.Line(
-  new T.BufferGeometry().setFromPoints(
-    Array.from({ length: 73 }, (_, i) => {
-      const a = (i * Math.PI * 2) / 72;
-      return V(Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0);
-    }),
-  ),
-  new T.LineBasicMaterial({ color: C.gold, depthTest: false, transparent: true }),
+const aimClock = new T.Mesh(
+  new T.RingGeometry(0.34, 0.43, 72, 1, Math.PI / 2),
+  new T.MeshBasicMaterial({ color: C.gold, depthTest: false, transparent: true }),
 );
 aimClock.geometry.setDrawRange(0, 0);
 const aim = new T.Group();
@@ -836,198 +810,7 @@ function showMap() {
   });
 }
 
-// ---------- sound, all made here ----------
-let A = null,
-  master,
-  mute = false;
-function audio() {
-  if (lite) return;
-  if (A) {
-    A.resume?.();
-    return;
-  }
-  try {
-    A = new (window.AudioContext || window.webkitAudioContext)();
-    master = A.createGain();
-    master.gain.value = 0.5;
-    master.connect(A.destination);
-    const n = A.createBufferSource(),
-      b = A.createBuffer(1, A.sampleRate * 2, A.sampleRate),
-      d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    n.buffer = b;
-    n.loop = true;
-    const f = A.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 620;
-    f.Q.value = 0.6;
-    audio.crowd = A.createGain();
-    audio.crowd.gain.value = 0.02;
-    n.connect(f).connect(audio.crowd).connect(master);
-    n.start();
-    audio.noise = b;
-  } catch {
-    A = null;
-  }
-}
-const tone = (f, d, o = {}) => {
-  if (!A) return;
-  const t = A.currentTime + (o.at || 0),
-    s = A.createOscillator(),
-    g = A.createGain();
-  s.type = o.type || 'sine';
-  s.frequency.setValueAtTime(f, t);
-  if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + d);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(o.v || 0.3, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-  s.connect(g).connect(master);
-  s.start(t);
-  s.stop(t + d + 0.05);
-};
-const hiss = (d, f, v, o = {}) => {
-  if (!A) return;
-  const t = A.currentTime + (o.at || 0),
-    s = A.createBufferSource(),
-    g = A.createGain(),
-    q = A.createBiquadFilter();
-  s.buffer = audio.noise;
-  q.type = o.type || 'bandpass';
-  q.frequency.setValueAtTime(f, t);
-  if (o.to) q.frequency.exponentialRampToValueAtTime(o.to, t + d);
-  g.gain.setValueAtTime(v, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-  s.connect(q).connect(g).connect(master);
-  s.start(t, Math.random());
-  s.stop(t + d + 0.05);
-};
-const crowdUp = (v, d) => {
-  if (!A) return;
-  const g = audio.crowd.gain,
-    t = A.currentTime;
-  g.cancelScheduledValues(t);
-  g.setValueAtTime(g.value, t);
-  g.linearRampToValueAtTime(v, t + 0.09);
-  g.exponentialRampToValueAtTime(0.02, t + d);
-};
-const SFX = {
-  kick() {
-    tone(170, 0.16, { to: 48, v: 0.8 });
-    hiss(0.05, 1800, 0.3);
-  },
-  goal(c) {
-    hiss(0.32, 3200, 0.28, { to: 900 });
-    crowdUp(0.34, 1.3);
-    [0, 4, 7].forEach((n, i) =>
-      tone(392 * 2 ** ((n + Math.min(c, 10)) / 12), 0.26, { type: 'triangle', v: 0.2, at: i * 0.06 }),
-    );
-  },
-  save() {
-    tone(230, 0.13, { type: 'square', to: 85, v: 0.24 });
-    hiss(0.09, 900, 0.7, { type: 'lowpass' });
-    crowdUp(0.13, 0.8);
-    [0, -3, -7].forEach((n, i) =>
-      tone(300 * 2 ** (n / 12), 0.2, { type: 'triangle', v: 0.15, at: 0.1 + i * 0.1 }),
-    );
-  },
-  star() {
-    [0, 7, 12, 19].forEach((n, i) => tone(784 * 2 ** (n / 12), 0.3, { v: 0.14, at: i * 0.055 }));
-  },
-  glove() {
-    tone(150, 0.34, { to: 620, type: 'triangle', v: 0.3 });
-    hiss(0.1, 1200, 0.4, { at: 0.28 });
-  },
-  beat() {
-    tone(62, 0.13, { v: 0.8 });
-    tone(55, 0.15, { v: 0.6, at: 0.17 });
-  },
-  tick() {
-    tone(1250, 0.035, { type: 'square', v: 0.05 });
-  },
-  win() {
-    [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => {
-      tone(392 * 2 ** (n / 12), 0.5, { type: 'triangle', v: 0.22, at: i * 0.1 });
-      tone(196 * 2 ** (n / 12), 0.5, { v: 0.14, at: i * 0.1 });
-    });
-    crowdUp(0.5, 4);
-  },
-  ink() {
-    hiss(0.3, 500, 0.8, { type: 'lowpass', to: 90 });
-    tone(130, 0.25, { to: 50, v: 0.4 });
-  },
-  burst() {
-    hiss(0.08, 2600, 0.8, { type: 'highpass' });
-    tone(620, 0.12, { to: 160, v: 0.3 });
-  },
-  round() {
-    [0, 7, 12].forEach((n, i) =>
-      tone(294 * 2 ** (n / 12), 0.22, { type: 'sawtooth', v: 0.07, at: i * 0.09 }),
-    );
-  },
-  heart() {
-    [0, 5, 9, 12].forEach((n, i) =>
-      tone(523 * 2 ** (n / 12), 0.26, { type: 'triangle', v: 0.17, at: i * 0.08 }),
-    );
-  },
-};
-
-// Music: drums and bass that fill out as she gains gloves.
-let beatAt = 0,
-  beatN = 0;
-const BASS = [0, 0, 3, 0, 5, 3, 0, -2],
-  ARP = [0, 7, 12, 15, 12, 7, 10, 7];
-function music(k) {
-  if (!A || A.state !== 'running') return;
-  if (beatAt < A.currentTime - 0.3) beatAt = A.currentTime + 0.05;
-  while (beatAt < A.currentTime + 0.14) {
-    const at = Math.max(0, beatAt - A.currentTime),
-      n = beatN % 16;
-    if (n % 8 === 0 || (k > 3 && n === 6)) tone(105, 0.13, { to: 42, v: 0.34, at });
-    if (n % 8 === 4) hiss(0.07, 1700, 0.13, { at });
-    if (k > 1 && n % 2) hiss(0.025, 7500, 0.05, { type: 'highpass', at });
-    if (n % 2 === 0) tone(110 * 2 ** (BASS[n / 2] / 12), 0.15, { type: 'triangle', v: 0.13, at });
-    if (k > 4) tone(440 * 2 ** (ARP[n % 8] / 12), 0.07, { type: 'square', v: 0.022, at });
-    beatAt += 60 / (104 + k * 5) / 4;
-    beatN++;
-  }
-}
-
 // ---------- game ----------
-const LAG = 0.3; // she reacts a third of a second late, so a quick flick fools her
-let best = 0;
-try {
-  best = +localStorage.getItem('octavia-best') || 0;
-} catch {
-  /* fine */
-}
-const S = {
-  mode: 'title',
-  t: 0,
-  clock: 0,
-  max: 1,
-  lives: 3,
-  goals: 0,
-  score: 0,
-  shots: 0,
-  combo: 0,
-  stars: 0,
-  boss: 0,
-  round: 1,
-  brain: new Brain(),
-  gloves: [],
-  log: [],
-  hist: [],
-  pow: {},
-  slow: 1,
-  shake: 0,
-  wait: 0,
-  sway: 0,
-  amp: 0,
-  wantAmp: 0,
-  dark: 0,
-  wantDark: 0,
-  duck: 0,
-};
 const ICON = {
   heart:
     '<svg viewBox="0 0 24 24"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg>',
@@ -1385,8 +1168,8 @@ function land() {
   if (s.kind === 'goal') {
     S.goals++;
     S.combo++;
-    cheer = 1;
-    ripple = { x, y, a: s.blast !== undefined ? 1.2 : 0.75, t: 0 };
+    fx.cheer = 1;
+    fx.ripple = { x, y, a: s.blast !== undefined ? 1.2 : 0.75, t: 0 };
     const got = S.star && S.all.some((b) => Math.hypot(S.star.x - b.x, S.star.y - b.y) < 0.62);
     let pts = (100 + Math.round(s.quick * 50) + (s.close ? 50 : 0) + (s.fake ? 50 : 0)) * mult();
     if (got) {
@@ -1464,7 +1247,7 @@ function land() {
     face.hop = 0.7;
     if (s.kind === 'save') {
       S.shake = 0.3;
-      cheer = 0.35;
+      fx.cheer = 0.35;
       pop(s.by < 0 ? 'Right at her!' : 'She read you!', 'bad', x * 0.8, y + 0.6);
       if (s.by >= 0) arms[s.by].vel = 0.35;
     } else
@@ -1518,19 +1301,19 @@ function over() {
   face.tlid = S.won ? 0 : 0.42;
   face.tlean = 0;
   S.pow = {};
-  const rec = S.score > best,
+  const rec = S.score > fx.best,
     summary = report(S.log, S.won);
   if (rec) {
-    best = S.score;
+    fx.best = S.score;
     try {
-      localStorage.setItem('octavia-best', best);
+      localStorage.setItem('octavia-best', fx.best);
     } catch {
       /* fine */
     }
   }
   if (S.won) {
     SFX.win();
-    cheer = 3;
+    fx.cheer = 3;
     for (let i = 0; i < 6; i++) setTimeout(() => burst(rnd(4, -4), 3.5, 1, 28, 6), i * 260);
     arms.forEach((a) => (a.want = 0));
   }
@@ -1542,7 +1325,7 @@ function over() {
   $('final').textContent = S.score.toLocaleString();
   $('line').textContent =
     `${plural(S.goals, 'goal')}, ${S.won ? 'and all eight gloves beaten.' : `round ${S.round} of 8.`}`;
-  $('best').textContent = rec ? 'New best score' : `Your best: ${best.toLocaleString()}`;
+  $('best').textContent = rec ? 'New best score' : `Your best: ${fx.best.toLocaleString()}`;
   $('type').textContent = summary.type[0];
   $('why').textContent = summary.type[1];
   $('tip').textContent = summary.tip;
@@ -1568,9 +1351,9 @@ function over() {
 $('play').onclick = $('again').onclick = start;
 $('mute').onclick = () => {
   audio();
-  mute = !mute;
-  if (A) master.gain.value = mute ? 0 : 0.5;
-  $('mute').textContent = mute ? 'Sound off' : 'Sound on';
+  fx.mute = !fx.mute;
+  if (A) master.gain.value = fx.mute ? 0 : 0.5;
+  $('mute').textContent = fx.mute ? 'Sound off' : 'Sound on';
 };
 addEventListener('keydown', (e) => {
   if (
@@ -1639,7 +1422,7 @@ function step(real) {
     const f = clamp(S.clock / S.max, 0, 1);
     ring.geometry.setDrawRange(0, Math.ceil(72 * f) * 6);
     ring.material.color.set(f < 0.3 ? '#ff4d4d' : C.gold);
-    aimClock.geometry.setDrawRange(0, Math.ceil(73 * f));
+    aimClock.geometry.setDrawRange(0, Math.ceil(72 * f) * 6);
     aimClock.material.color.set(f < 0.3 ? '#ff4d4d' : C.gold);
     if (m === 'aim' && f < 0.4 && Math.floor(before * 8) !== Math.floor(S.clock * 8)) SFX.tick();
     if (S.clock <= 0) {
@@ -1768,12 +1551,12 @@ function step(real) {
     star.rotation.y = Math.sin(t * 2.6) * 0.7;
     star.scale.setScalar(1 + Math.sin(t * 6) * 0.06);
   }
-  if (ripple) {
-    ripple.t += dt;
-    ripple.a *= Math.exp(-dt * 3.6);
-    if (ripple.a < 0.01) ripple = null;
+  if (fx.ripple) {
+    fx.ripple.t += dt;
+    fx.ripple.a *= Math.exp(-dt * 3.6);
+    if (fx.ripple.a < 0.01) fx.ripple = null;
   }
-  cheer = Math.max(live && S.round === 8 ? 0.22 : 0, cheer - dt * 0.8);
+  fx.cheer = Math.max(live && S.round === 8 ? 0.22 : 0, fx.cheer - dt * 0.8);
   S.shake = Math.max(0, S.shake - real);
   if (lite) return;
   rippleNet(t);
@@ -1792,7 +1575,7 @@ function step(real) {
     real,
   );
   camZ0 = ease(camZ0, tight, 5, real);
-  cam.position.set(Math.sin(S.t * 53) * k, 2.35 + Math.cos(S.t * 47) * k, camZ + camZ0);
+  cam.position.set(Math.sin(S.t * 53) * k, 2.35 + Math.cos(S.t * 47) * k, fx.camZ + camZ0);
   cam.lookAt(0, look, 0);
   cam.updateMatrixWorld();
   placeRead();
@@ -1802,7 +1585,7 @@ let camZ0 = -2.6,
   prev = 0;
 size();
 hud();
-$('best0').textContent = best ? `Your best: ${best.toLocaleString()}` : '';
+$('best0').textContent = fx.best ? `Your best: ${fx.best.toLocaleString()}` : '';
 document.fonts?.load?.('700 50px Fredoka');
 const frame = (now) => {
   step(Math.min(0.05, (now - prev) / 1000 || 0.016));

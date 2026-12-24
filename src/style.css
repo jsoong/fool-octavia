@@ -129,8 +129,9 @@ body {
   border-radius: 99px;
   background: #ffc233;
   color: #3b1537;
-  font-size: 17px;
+  font-size: 22px;
   font-weight: 700;
+  text-shadow: none;
 }
 #combo:empty {
   display: none;
@@ -222,13 +223,13 @@ body {
     scale: 1.05;
   }
 }
-.read-blue {
+#read-fill.read-blue {
   background: #7fb0ff;
 }
-.read-gold {
+#read-fill.read-gold {
   background: #ffc233;
 }
-.read-red {
+#read-fill.read-red {
   background: #ff6b6b;
 }
 #under {
@@ -512,6 +513,9 @@ button:focus-visible {
   bottom: auto;
 }
 @media (max-width: 759px) {
+  #combo {
+    font-size: 18px;
+  }
   #tally {
     min-height: 44px;
     padding: 3px 10px;
