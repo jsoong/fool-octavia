@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap');
+@import '@fontsource/fredoka/latin-500.css';
+@import '@fontsource/fredoka/latin-600.css';
+@import '@fontsource/fredoka/latin-700.css';
 * {
   box-sizing: border-box;
 }
@@ -120,7 +122,6 @@ body {
   animation: bump 0.25s;
 }
 #combo {
-  text-shadow: none;
   position: absolute;
   top: -10px;
   right: 12%;
@@ -221,13 +222,13 @@ body {
     scale: 1.05;
   }
 }
-#read-fill.read-blue {
+.read-blue {
   background: #7fb0ff;
 }
-#read-fill.read-gold {
+.read-gold {
   background: #ffc233;
 }
-#read-fill.read-red {
+.read-red {
   background: #ff6b6b;
 }
 #under {
@@ -644,7 +645,3 @@ button:focus-visible {
     animation: none;
   }
 }
-
-#mix { position: fixed; left: 14px; bottom: 14px; display: grid; grid-template-columns: auto 120px 3em; gap: 4px 10px; align-items: center; padding: 10px 16px; border-radius: 16px; background: #3b1537e6; font-size: 15px; }
-#mix input { width: 100%; accent-color: #ffc233; }
-@media (max-width: 760px) { #mix { font-size: 13px; padding: 7px 12px; grid-template-columns: auto 80px 3em; } }

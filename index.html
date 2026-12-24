@@ -4,9 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Fool Octavia</title>
-    <meta name="claude:search" content="A quick 3D penalty shootout against Octavia, an octopus goalkeeper who learns where you shoot, watches your aim and pulls on another glove every three goals. Fake her out with a mouse or finger, read her eyes, shoot balloons for powers, and beat eight rounds to win. Arcade browser game with a toy theater look."
+    <meta
+      name="description"
+      content="A quick 3D penalty shootout against Octavia, an octopus goalkeeper who learns where you shoot, watches your aim and pulls on another glove every three goals. Fake her out with a mouse or finger, read her eyes, shoot balloons for powers, and beat eight rounds to win. Arcade browser game with a toy theater look."
     />
-    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="c" aria-label="Penalty shootout. Point at the goal and click or tap to shoot."></canvas>
@@ -68,9 +71,7 @@
         <p id="key"></p>
       </div>
     </section>
-    <div id="mix"><label for="mixfx">Effects</label><input id="mixfx" type="range" min="0" max="200" step="10" value="100"><span id="mixfxn"></span><label for="mixmusic">Music</label><input id="mixmusic" type="range" min="0" max="200" step="10" value="100"><span id="mixmusicn"></span></div>
     <button id="mute">Sound on</button>
-    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"}}</script>
-    <script type="module" src="./src/game.js"></script>
+    <script type="module" src="/src/game.js"></script>
   </body>
 </html>
