@@ -162,6 +162,14 @@ test.describe('Job 1: the display', () => {
         return S.mode;
       });
       expect(mode).toBe('aim');
+      // Measure only when nothing is moving: a bump makes the meter bigger for a moment.
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .map((a) => Promise.race([a.finished.catch(() => {}), new Promise((r) => setTimeout(r, 3000))])),
+        ),
+      );
       const box = async (id) => {
         const b = await page.locator('#' + id).boundingBox();
         expect(b, `#${id} is on screen`).not.toBeNull();
@@ -187,6 +195,15 @@ test.describe('Job 1: the display', () => {
       expect(Math.abs((read.x + read.right) / 2 - width / 2), 'the meter is centered').toBeLessThan(6);
       expect(read.y, 'the meter does not cover the score').toBeGreaterThanOrEqual(score.bottom - 1);
       expect(read.width, 'the meter is wide').toBeGreaterThanOrEqual(wide);
+      const words = await page.evaluate(() => {
+        const number = [...document.querySelectorAll('#read *')]
+          .filter((e) => /\d+%/.test(e.textContent))
+          .at(-1);
+        const combo = getComputedStyle(document.querySelector('#combo'));
+        return [getComputedStyle(number).backgroundColor, combo.textShadow];
+      });
+      expect(words[0], 'the number has no colored box behind it').toBe('rgba(0, 0, 0, 0)');
+      expect(words[1], 'the combo badge has no shadow behind its text').toBe('none');
       const size = await page.locator('#read').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
       expect(size, 'the meter text is big enough').toBeGreaterThanOrEqual(text);
       const off = () =>
@@ -206,7 +223,7 @@ test.describe('Job 1: the display', () => {
   test('the aim shows how much time is left', async ({ page }) => {
     need(1);
     await open(page, { mode: 'step' });
-    const counts = await page.evaluate(() => {
+    const thickness = await page.evaluate(() => {
       const { S, start, step, aim } = window.game;
       start();
       while (S.mode !== 'aim') step(1 / 60);
@@ -217,9 +234,12 @@ test.describe('Job 1: the display', () => {
       };
       const full = at(0.95);
       const low = at(0.3);
-      return full.some((n, i) => Number.isFinite(n) && low[i] < n * 0.5);
+      const i = full.findIndex((n, k) => Number.isFinite(n) && low[k] < n * 0.5);
+      if (i < 0) return 0;
+      const { innerRadius, outerRadius } = aim.children[i].geometry.parameters ?? {};
+      return outerRadius - innerRadius || 0; // a plain line has no thickness and is almost invisible
     });
-    expect(counts).toBe(true);
+    expect(thickness).toBeGreaterThanOrEqual(0.07);
   });
 });
 
