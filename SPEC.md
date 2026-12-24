@@ -49,7 +49,7 @@ Add to `src/brain.js`:
 | `read` | `Brain.read` for this shot, using the same clamped position that `learn` gets |
 | `fake` | `S.shot.fake`, which the game already works out |
 | `told` | `null` when she could not see the aim. Otherwise `true` if the aim she saw was less than 0.8 from the shot, else `false` |
-| `gap` | With one ball and no cannonball: distance from the shot to the nearest glove, minus `REACH` times the glove size in use. Otherwise `null` |
+| `gap` | With one ball and no cannonball: distance from the shot to the nearest glove, minus `REACH` times the glove size in use. Otherwise `null`. Use **all** the gloves she dives with for this shot, which is `S.gloves` after it has been set for this shot. Not only the first one, and not the ones from the shot before |
 | `star` | `true` once the shot has hit a star |
 
 A turn that ran out of time stays as it is, with `kind: 'late'` and none of these.
@@ -88,18 +88,30 @@ In the rules below, **n** is the number of shots that were not late. A share mea
 
 A corner shot has `x` further than 2.3 from the middle, and `y` under 1.05 or over 2.05. For the most used place, the place that was shot at first wins a tie.
 
-**`tip`**. The first line that fits:
+**`tip`**. One sentence, picked like this:
+
+**First**, two tips that always win when they fit. Use the first one that does:
 
 1. Late 2 or more times: "The clock beat you 3 times. Any shot is better than none."
 2. `told` is not `null` for at least 4 shots, and `true` for 60% of those or more: "Your aim gave away 6 shots. Point somewhere else, then flick."
-3. The type is Creature of Habit: "Try the opposite side and she has to start over."
-4. The most used place has a share of at least 0.36 and at least 4 shots: "You went low left 4 times. She noticed."
-5. 2 or more shots missed the goal: "2 shots missed the goal. Aim just inside the post."
-6. 2 or more saves with her body: "2 shots went straight at her. Go around."
-7. Among the places where she made 2 or more saves, take the one where she saved the biggest share of shots (the place shot at first wins a tie). If that share is at least 0.4: "She stopped 3 of your 4 shots low left."
-8. No stars, and n is at least 8: "Three stars win back a heart. Go get them."
-9. Fewer than 2 fakes, and n is at least 6: "You hardly faked. Hover over one corner, then shoot at another."
-10. Otherwise: "Watch her eyes just before you shoot."
+
+**Otherwise**, make a list of every line below that fits, in this order. Use line number `log.length % list.length`, counting from 0. This makes the tips take turns from game to game.
+
+1. The type is Creature of Habit: "Try the opposite side and she has to start over."
+2. The type is not Creature of Habit, and the most used place has a share of at least 0.36 and at least 4 shots: "You went low left 4 times. She noticed."
+3. 2 or more shots missed the goal: "2 shots missed the goal. Aim just inside the post."
+4. 2 or more saves with her body: "2 shots went straight at her. Go around."
+5. Among the places where she made 2 or more saves, take the one where she saved the biggest share of shots (the place shot at first wins a tie). If that share is at least 0.4: "She stopped 3 of your 4 shots low left."
+6. The best streak is 10 or more, and something ended it. Look at the turn right after the first streak of that length. If it was a save: "She ended your run of 18 goals low left." with the place of that shot. If it missed the goal: "A wide shot ended your run of 18 goals." If it was late: "The clock ended your run of 18 goals."
+7. 2 or more fakes, all of them scored, and they are less than half of n: "All 3 of your fakes worked. Use more of them."
+8. Fewer than 2 fakes, and n is at least 6: "You hardly faked. Hover over one corner, then shoot at another."
+9. n is at least 10, and one of these places was never used. Name the first: high left, high right, low left, low right, high center. "You never shot high left. She never had to guard it."
+10. Let **h** be half of n, rounded down. Sort the shots by `used`, keeping their order in a tie. If h is at least 5, and the slowest h have at least h times 0.25 more goals than the quickest h: "You scored 9 of 11 when you took your time, and 6 of 11 when you rushed."
+11. h is at least 5, and the average `read` of the last h shots (times 100, rounded) is at least 10 more than that of the first h: "She read you 48% at first and 66% later. Change it up."
+12. No stars, and n is at least 8: "Three stars win back a heart. Go get them."
+13. The closest call is 4 cm or less: "One goal missed her glove by 3 cm."
+
+If nothing fits: "Watch her eyes just before you shoot."
 
 ### 3.4 The report card
 
@@ -121,7 +133,15 @@ A corner shot has `x` further than 2.3 from the middle, and `y` under 1.05 or ov
 
 ### 3.5 The meter
 
-`docs/meter.png` shows it. `#read` sits under the stars: "She reads you 55%", with a bar below. It uses `reading(S.log, 6)`. It stays hidden until there have been 3 shots. The bar is blue up to 45, gold up to 64, red from 65.
+`docs/meter.png` and `docs/meter-phone.png` show it. Players look at the goal, so the meter sits right above the crossbar, in the middle.
+
+- `#read` is one rounded plum bar: the words "She reads you", a track, and the number, such as "57%". It is not inside `#hud`'s left column any more.
+- Inside the track, `#read-fill` is as wide as the number says, with a round eye (white with a dark pupil) at its end.
+- It uses `reading(S.log, 6)`. The fill and the number are blue up to 45, gold up to 64, red from 65.
+- When the number changes, the fill slides there and the whole meter gives one quick bump, unless "reduce motion" is on.
+- Wide screens: up to 520 px wide, text about 22 px, number about 27 px. Phones: 90% of the width, text 16 px, number 20 px.
+- Place it by projecting a point just above the crossbar with the game's camera, the way `pop` does, so it sits in the right spot on every screen. It must not cover "Next glove", the combo or the goal.
+- It stays hidden until there have been 3 shots, and while a round title or the balloons are showing.
 
 ## 4. Jobs 2 and 3: tidy code
 

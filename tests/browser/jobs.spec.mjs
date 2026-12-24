@@ -68,6 +68,57 @@ test('Job 1: the report shows after a game', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('Job 1: the recorded numbers are right', async ({ page }) => {
+  need(1);
+  await open(page, { mode: 'rules' });
+  await page.evaluate(installPlayer);
+  const wrong = await page.evaluate(() => {
+    const { S, shoot } = window.game;
+    const inside = (v, a, b) => Math.max(a, Math.min(b, v));
+    const bad = [];
+    const seen = { gap: 0, noGap: 0, told: 0 };
+    // Work every number out again, separately, straight after each shot.
+    window.game.shoot = (x, y) => {
+      const was = {
+        mode: S.mode,
+        pow: { ...S.pow },
+        hist: [...S.hist],
+        used: S.max - S.clock,
+        round: S.round,
+      };
+      shoot(x, y);
+      if (was.mode !== 'aim') return;
+      const shot = S.log.at(-1);
+      const cx = inside(x, -7, 7);
+      const cy = inside(y, 0.2, 5.4);
+      const single = !(was.pow.triple > 0) && !(was.pow.cannon > 0 && !(S.pow.cannon > 0));
+      const near = Math.min(...S.gloves.map((g) => Math.hypot(g.x - cx, g.y - cy)));
+      const old = was.hist.filter((p) => p.t <= S.t - 0.3).at(-1);
+      const canSee = was.round > 1 && !(was.pow.blind > 0) && old && Math.abs(old.x) < 4.3 && old.y < 3.6;
+      const want = {
+        used: was.used,
+        read: S.brain.read(inside(cx, -3.95, 3.95), inside(cy, 0.05, 3.15)),
+        gap: single ? near - 0.53 * (was.pow.butter > 0 ? 0.62 : 1) : null,
+        told: canSee ? Math.hypot(old.x - cx, old.y - cy) < 0.8 : null,
+      };
+      seen[want.gap === null ? 'noGap' : 'gap']++;
+      if (want.told !== null) seen.told++;
+      for (const [key, v] of Object.entries(want)) {
+        const same = typeof v === 'number' ? Math.abs(shot[key] - v) < 0.01 : shot[key] === v;
+        if (!same)
+          bad.push(`${key}: recorded ${shot[key]}, should be ${v} (${shot.kind}, round ${was.round})`);
+      }
+    };
+    for (let n = 1; n <= 25; n++) {
+      window.seed(n);
+      window.playGame({ eyes: 0.9, fakes: 0.4, settle: 0.15, slip: 0.1 });
+    }
+    if (Math.min(...Object.values(seen)) < 5) bad.push('Too few shots to judge: ' + JSON.stringify(seen));
+    return bad.slice(0, 6);
+  });
+  expect(wrong).toEqual([]);
+});
+
 test('Job 1: the meter appears after three shots', async ({ page }) => {
   need(1);
   await open(page, { mode: 'step' });
@@ -76,7 +127,64 @@ test('Job 1: the meter appears after three shots', async ({ page }) => {
   await expect(page.locator('#read')).toBeHidden();
   await page.evaluate(() => (window.seed(5), window.playGame({ stopAfter: 4 })));
   await expect(page.locator('#read')).toBeVisible();
-  await expect(page.locator('#read')).toHaveText(/She reads you \d+%/);
+  await expect(page.locator('#read')).toHaveText(/She reads you\s+\d+%/);
+});
+
+test('Job 1: nobody can miss the meter', async ({ page }) => {
+  need(1);
+  // Where the top of the goal is on each screen, measured in the game.
+  const screens = [
+    { width: 1200, height: 700, crossbar: 213, wide: 400, text: 20 },
+    { width: 390, height: 780, crossbar: 324, wide: 280, text: 15 },
+  ];
+  for (const { width, height, crossbar, wide, text } of screens) {
+    await page.setViewportSize({ width, height });
+    if (page.url() === 'about:blank') await open(page, { mode: 'step' });
+    else {
+      await page.reload();
+      await page.waitForFunction(() => window.game);
+    }
+    await page.evaluate(installPlayer);
+    const at = (mode) =>
+      page.evaluate((m) => {
+        const { S, step, render } = window.game;
+        for (let i = 0; i < 3000 && S.mode !== m; i++) step(1 / 60);
+        render();
+        return S.mode;
+      }, mode);
+    await page.evaluate(() => (window.seed(5), window.playGame({ stopAfter: 5 })));
+    await page.evaluate(() => (window.game.S.lives = 3));
+    expect(await at('aim')).toBe('aim');
+    await page.evaluate(() => {
+      const { S, step } = window.game;
+      for (let i = 0; i < 40; i++) {
+        S.clock = 2;
+        step(1 / 60);
+      }
+    });
+    await page.waitForTimeout(800); // let the bar finish moving
+    const box = await page.locator('#read').boundingBox();
+    const where = `at ${width}x${height}`;
+    expect(box.width, `meter width ${where}`).toBeGreaterThanOrEqual(wide);
+    expect(Math.abs(box.x + box.width / 2 - width / 2), `meter is centered ${where}`).toBeLessThan(6);
+    expect(box.y + box.height, `meter sits above the goal ${where}`).toBeLessThanOrEqual(crossbar + 4);
+    expect(box.y + box.height, `meter sits close to the goal ${where}`).toBeGreaterThan(crossbar - 60);
+    const next = await page.locator('#next').boundingBox();
+    expect(box.y, `meter is below "Next glove" ${where}`).toBeGreaterThanOrEqual(next.y + next.height);
+    const look = await page.evaluate(() => {
+      const fill = document.querySelector('#read-fill');
+      return {
+        size: parseFloat(getComputedStyle(document.querySelector('#read')).fontSize),
+        shown: parseInt(document.querySelector('#read').textContent.match(/\d+/)[0]),
+        filled: (100 * fill.getBoundingClientRect().width) / fill.parentElement.getBoundingClientRect().width,
+      };
+    });
+    expect(look.size, `meter text ${where}`).toBeGreaterThanOrEqual(text);
+    expect(Math.abs(look.filled - look.shown), `bar matches the number ${where}`).toBeLessThan(4);
+    // It must not sit on top of the round title.
+    await page.evaluate(() => window.game.enter());
+    await expect(page.locator('#read')).toBeHidden();
+  }
 });
 
 test('Job 4: a finished game goes on the board with a friendly name', async ({ page }) => {

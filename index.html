@@ -18,6 +18,19 @@
       <div>
         <div id="hearts" role="img"></div>
         <div id="stars" aria-hidden="true"></div>
+        <div id="read" hidden>
+          <span id="read-value"></span>
+          <div
+            id="read-track"
+            role="meter"
+            aria-label="How well Octavia reads your shots"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div id="read-fill"></div>
+          </div>
+        </div>
       </div>
       <div id="mid">
         <div id="score" aria-live="off">0</div>
@@ -38,11 +51,22 @@
       <p class="small" id="best0"></p>
     </section>
     <section id="over" class="card" hidden>
-      <h2 id="head"></h2>
-      <div id="final">0</div>
-      <p id="line"></p>
-      <button id="again" class="go">Play again</button>
-      <p class="small"><span id="best"></span>. The glow is where she expected your next shot.</p>
+      <div class="over-layout">
+        <div id="result">
+          <h2 id="head"></h2>
+          <div id="final">0</div>
+          <p id="line"></p>
+          <button id="again" class="go">Play again</button>
+          <p id="best" class="small"></p>
+        </div>
+        <div class="over-report">
+          <h3 id="type"></h3>
+          <p id="why"></p>
+          <dl id="stats"></dl>
+          <p id="tip"></p>
+        </div>
+        <p id="key"></p>
+      </div>
     </section>
     <button id="mute">Sound on</button>
     <script type="module" src="/src/game.js"></script>

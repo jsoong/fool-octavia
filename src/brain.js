@@ -11,6 +11,9 @@ for (let j = 0; j < NY; j++)
     cells.push({ x: ((i + 0.5) / NX) * GOAL.w - GOAL.w / 2, y: ((j + 0.5) / NY) * GOAL.h });
 const N = cells.length,
   bump = (c, x, y, s) => Math.exp(-((c.x - x) ** 2 + (c.y - y) ** 2) / (2 * s * s));
+export const cellAt = (x, y) =>
+  Math.max(0, Math.min(NX - 1, Math.floor(((x + GOAL.w / 2) / GOAL.w) * NX))) +
+  NX * Math.max(0, Math.min(NY - 1, Math.floor((y / GOAL.h) * NY)));
 const norm = (a) => {
   let t = 0;
   for (const v of a) t += v;
@@ -103,10 +106,17 @@ export class Brain {
     }
     return out;
   }
+  read(x, y) {
+    const v = this.p[cellAt(x, y)];
+    let total = 0;
+    for (const chance of this.p) {
+      if (chance < v) total += chance;
+      else if (chance === v) total += chance / 2;
+    }
+    return total;
+  }
   learn(x, y) {
-    const i =
-      Math.max(0, Math.min(NX - 1, Math.floor(((x + GOAL.w / 2) / GOAL.w) * NX))) +
-      NX * Math.max(0, Math.min(NY - 1, Math.floor((y / GOAL.h) * NY)));
+    const i = cellAt(x, y);
     const m = this.w.map((w, k) => w * (this.E[k] ? this.E[k][i] : this.p[i])),
       t = m.reduce((a, b) => a + b, 0);
     this.w = m.map((v) => (0.94 * v) / t + 0.06 / 9);

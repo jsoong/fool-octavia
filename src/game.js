@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { Brain, judge, glovesFor, clockFor, GOAL, GRID, ROUNDS, TO_WIN } from './brain.js';
+import { Brain, judge, glovesFor, clockFor, GOAL, GRID, REACH, ROUNDS, TO_WIN } from './brain.js';
+import { report, reading } from './stats.js';
 const $ = (id) => document.getElementById(id),
   V = (x, y, z) => new T.Vector3(x, y, z),
   lerp = T.MathUtils.lerp,
@@ -1026,6 +1027,14 @@ function hud() {
   set('hearts', Math.max(3, S.lives), S.lives, ICON.heart);
   set('gloves', 8, k, ICON.glove);
   set('stars', 3, S.stars, ICON.star);
+  const read = reading(S.log, 6);
+  $('read').hidden = S.shots < 3 || read === null;
+  if (read !== null) {
+    $('read-value').textContent = `She reads you ${read}%`;
+    $('read-fill').style.width = `${read}%`;
+    $('read-fill').className = read <= 45 ? 'read-blue' : read <= 64 ? 'read-gold' : 'read-red';
+    $('read-track').setAttribute('aria-valuenow', read);
+  }
   $('hearts').setAttribute('aria-label', plural(S.lives, 'heart') + ' left');
   $('gloves').setAttribute('aria-label', `She has ${k} of 8 gloves`);
   $('score').textContent = S.score.toLocaleString();
@@ -1085,6 +1094,7 @@ function start() {
     slow: 1,
     won: false,
   });
+  $('mute').classList.remove('over');
   marks.clear();
   heat.material.opacity = 0;
   $('title').hidden = $('over').hidden = true;
@@ -1252,9 +1262,13 @@ function shoot(x, y) {
     guess = h ? { x: h.x + rnd(0.7, -0.7), y: h.y + rnd(0.55, -0.55) } : null;
   S.brain.think(blind ? null : S.star, guess);
   S.gloves = S.brain.gloves(k, S.lead);
+  const learnedX = clamp(x, -3.95, 3.95),
+    learnedY = clamp(y, 0.05, 3.15);
   const g = S.pow.butter > 0 ? 0.62 : 1,
     r = judge(x, y, S.gloves, g),
-    all = [{ x, y, ...r }];
+    all = [{ x, y, ...r }],
+    cannon = S.pow.cannon > 0,
+    read = S.brain.read(learnedX, learnedY);
   if (S.pow.triple > 0)
     for (const [a, b] of [
       [-x, y],
@@ -1275,10 +1289,24 @@ function shoot(x, y) {
   S.mode = 'fly';
   S.f = 0;
   S.shots++;
-  S.log.push({ x, y, kind: S.shot.kind });
+  const gap =
+    S.shot.kind === 'goal' && all.length === 1 && !cannon
+      ? Math.max(0, Math.min(...S.gloves.map((glove) => Math.hypot(glove.x - x, glove.y - y))) - REACH * g)
+      : null;
+  S.log.push({
+    x,
+    y,
+    kind: S.shot.kind,
+    by: S.shot.kind === 'save' ? S.shot.by : -1,
+    used: S.max - S.clock,
+    read,
+    fake: S.shot.fake,
+    told: h ? Math.hypot(h.x - x, h.y - y) < 0.8 : null,
+    gap,
+  });
   aim.visible = false;
   SFX.kick();
-  S.brain.learn(clamp(x, -3.95, 3.95), clamp(y, 0.05, 3.15));
+  S.brain.learn(learnedX, learnedY);
   for (const p of ['triple', 'butter', 'blind']) if (S.pow[p] > 0) S.pow[p]--;
   S.gloves.forEach((q, i) => arms[i].to.set(q.x, q.y, 0.32));
   if (!blind) {
@@ -1305,6 +1333,7 @@ function land() {
     const got = S.star && S.all.some((b) => Math.hypot(S.star.x - b.x, S.star.y - b.y) < 0.62);
     let pts = (100 + Math.round(s.quick * 50) + (s.close ? 50 : 0) + (s.fake ? 50 : 0)) * mult();
     if (got) {
+      S.log[S.log.length - 1].star = true;
       pts += 200;
       S.stars++;
       star.visible = false;
@@ -1418,8 +1447,6 @@ function landPick() {
   ring.visible = false;
   hud();
 }
-const PLACE = (s) =>
-  `${s.y > 1.6 ? 'high' : 'low'} ${s.x < -1.35 ? 'left' : s.x > 1.35 ? 'right' : 'center'}`;
 function over() {
   S.mode = 'over';
   S.wantAmp = S.wantDark = 0;
@@ -1433,15 +1460,8 @@ function over() {
   face.tlid = S.won ? 0 : 0.42;
   face.tlean = 0;
   S.pow = {};
-  const n = {};
-  let shots = 0;
-  for (const s of S.log)
-    if (s.kind !== 'late') {
-      shots++;
-      n[PLACE(s)] = (n[PLACE(s)] || 0) + 1;
-    }
-  const [where, c] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || ['', 0],
-    rec = S.score > best;
+  const rec = S.score > best,
+    summary = report(S.log, S.won);
   if (rec) {
     best = S.score;
     try {
@@ -1463,9 +1483,26 @@ function over() {
       : 'She figured you out';
   $('final').textContent = S.score.toLocaleString();
   $('line').textContent =
-    `${plural(S.goals, 'goal')}, ${S.won ? 'and all eight gloves beaten.' : `round ${S.round} of 8.`}` +
-    (c >= 3 ? ` You went ${where} ${c} times out of ${shots}.` : '');
+    `${plural(S.goals, 'goal')}, ${S.won ? 'and all eight gloves beaten.' : `round ${S.round} of 8.`}`;
   $('best').textContent = rec ? 'New best score' : `Your best: ${best.toLocaleString()}`;
+  $('type').textContent = summary.type[0];
+  $('why').textContent = summary.type[1];
+  $('tip').textContent = summary.tip;
+  $('key').textContent = S.won
+    ? 'White balls went in, dark ones were saved.'
+    : 'White balls went in, dark ones were saved. The glow is where she expected your next shot.';
+  const stats = $('stats');
+  stats.replaceChildren();
+  for (const [name, value] of summary.rows) {
+    const row = document.createElement('div'),
+      dt = document.createElement('dt'),
+      dd = document.createElement('dd');
+    dt.textContent = name;
+    dd.textContent = value;
+    row.append(dt, dd);
+    stats.append(row);
+  }
+  $('mute').classList.add('over');
   $('over').hidden = false;
   showMap();
   $('again').focus({ preventScroll: true });
@@ -1688,7 +1725,12 @@ function step(real) {
   });
   const k = calm ? 0 : S.shake * 0.5,
     tight = S.mode === 'title' ? -2.6 : S.mode === 'fly' && !calm ? -0.7 * S.f : 0;
-  look = ease(look, S.mode === 'title' || S.mode === 'over' ? 0.55 : 1.65, 5, real);
+  look = ease(
+    look,
+    S.mode === 'over' ? (cam.aspect > 1 ? -0.6 : -1.9) : S.mode === 'title' ? 0.55 : 1.65,
+    5,
+    real,
+  );
   camZ0 = ease(camZ0, tight, 5, real);
   cam.position.set(Math.sin(S.t * 53) * k, 2.35 + Math.cos(S.t * 47) * k, camZ + camZ0);
   cam.lookAt(0, look, 0);
