@@ -44,6 +44,17 @@ function size() {
   scene.fog.near = camZ + 9;
   scene.fog.far = camZ + 31;
   cam.updateProjectionMatrix();
+  cam.position.set(0, 2.35, camZ);
+  cam.lookAt(0, 1.65, 0);
+  cam.updateMatrixWorld();
+  const screenY = (point) => Math.round(((1 - point.project(cam).y) * h) / 2),
+    bar = screenY(V(0, GOAL.h, 0)),
+    line = screenY(V(0, 0, 0)),
+    ballY = screenY(V(0, HOME.y, HOME.z)),
+    under = h > w ? `${ballY + 8}px` : 'calc(var(--line) + 12px)';
+  document.documentElement.style.setProperty('--bar', `${bar}px`);
+  document.documentElement.style.setProperty('--line', `${line}px`);
+  document.documentElement.style.setProperty('--under', under);
 }
 addEventListener('resize', size);
 const sky = new T.HemisphereLight('#ffe2c4', '#2c3b4f', 1.15);
@@ -660,6 +671,16 @@ const ring = new T.Mesh(
 ring.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
 ring.position.set(0, 0.03, 5.6);
 scene.add(ring);
+const aimClock = new T.Line(
+  new T.BufferGeometry().setFromPoints(
+    Array.from({ length: 73 }, (_, i) => {
+      const a = (i * Math.PI * 2) / 72;
+      return V(Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0);
+    }),
+  ),
+  new T.LineBasicMaterial({ color: C.gold, depthTest: false, transparent: true }),
+);
+aimClock.geometry.setDrawRange(0, 0);
 const aim = new T.Group();
 aim.add(
   new T.Mesh(
@@ -670,6 +691,7 @@ aim.add(
     new T.CircleGeometry(0.05, 20),
     new T.MeshBasicMaterial({ color: '#fff', depthTest: false, transparent: true }),
   ),
+  aimClock,
 );
 aim.renderOrder = 9;
 aim.children.forEach((c) => (c.renderOrder = 9));
@@ -1014,7 +1036,7 @@ const ICON = {
   star: '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.700 7.200.8-5.400 4.900 1.500 7.100L12 17.900l-6.300 3.600 1.500-7.100L1.800 9.500 9 8.700z"/></svg>',
 };
 let shownRead = null,
-  titleUntil = 0;
+  shownLives = 3;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
   mult = () => Math.min(5, 1 + Math.floor(S.combo / 3));
 function hud() {
@@ -1049,6 +1071,13 @@ function hud() {
   }
   $('hearts').setAttribute('aria-label', plural(S.lives, 'heart') + ' left');
   $('gloves').setAttribute('aria-label', `She has ${k} of 8 gloves`);
+  const lostLife = S.lives < shownLives;
+  shownLives = S.lives;
+  $('hearts').classList.remove('shake');
+  if (lostLife && !calm) {
+    void $('hearts').offsetWidth;
+    $('hearts').classList.add('shake');
+  }
   $('score').textContent = S.score.toLocaleString();
   const m = mult();
   $('combo').textContent = m > 1 ? `x${m}` : '';
@@ -1066,18 +1095,15 @@ function hud() {
 }
 function placeRead() {
   const meter = $('read');
-  meter.hidden =
+  const hidden =
     S.shots < 3 ||
     shownRead === null ||
     S.mode === 'ready' ||
     S.mode === 'pick' ||
     S.mode === 'pickfly' ||
-    S.mode === 'picked' ||
-    S.t < titleUntil;
-  if (meter.hidden) return;
-  const at = V(S.sway, GOAL.h + 0.25, 0.4).project(cam);
-  meter.style.left = `${(at.x + 1) * 50}%`;
-  meter.style.top = `${(1 - at.y) * 50}%`;
+    S.mode === 'picked';
+  meter.classList.toggle('is-hidden', hidden);
+  meter.setAttribute('aria-hidden', hidden);
 }
 function pop(text, cls = '', x = 0, y = 2) {
   if (lite) return;
@@ -1100,7 +1126,7 @@ function banner(big, small) {
   b.textContent = small;
   e.append(a, b);
   $('pops').append(e);
-  setTimeout(() => e.remove(), 1700);
+  setTimeout(() => e.remove(), 1350);
 }
 function start() {
   audio();
@@ -1127,6 +1153,7 @@ function start() {
   heat.material.opacity = 0;
   $('title').hidden = $('over').hidden = true;
   $('hud').hidden = false;
+  $('under').hidden = false;
   face.tsmile = 0.7;
   wear();
   enter();
@@ -1138,7 +1165,6 @@ const wear = () =>
 function enter() {
   S.mode = 'ready';
   S.wait = 1.35;
-  titleUntil = S.t + 1.7;
   if (S.round === 8 && S.lives < 3) {
     S.lives++;
     pop('Heart back!', 'hot', 0, 3.2);
@@ -1482,6 +1508,7 @@ function over() {
   S.mode = 'over';
   S.wantAmp = S.wantDark = 0;
   $('hud').hidden = true;
+  $('under').hidden = true;
   $('power').innerHTML = '';
   star.visible = ball.visible = ring.visible = false;
   extra.forEach((b) => (b.visible = false));
@@ -1612,6 +1639,8 @@ function step(real) {
     const f = clamp(S.clock / S.max, 0, 1);
     ring.geometry.setDrawRange(0, Math.ceil(72 * f) * 6);
     ring.material.color.set(f < 0.3 ? '#ff4d4d' : C.gold);
+    aimClock.geometry.setDrawRange(0, Math.ceil(73 * f));
+    aimClock.material.color.set(f < 0.3 ? '#ff4d4d' : C.gold);
     if (m === 'aim' && f < 0.4 && Math.floor(before * 8) !== Math.floor(S.clock * 8)) SFX.tick();
     if (S.clock <= 0) {
       aim.visible = false;
