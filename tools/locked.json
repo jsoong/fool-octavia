@@ -5,7 +5,7 @@
   "tests/answers/report.json": "c9dee11ced8949b8",
   "tests/browser/game.spec.mjs": "3ea24f648a4db3e0",
   "tests/browser/help.mjs": "68ef974200e15c44",
-  "tests/browser/jobs.spec.mjs": "dc963581c3fa9cdc",
+  "tests/browser/jobs.spec.mjs": "b7a332e92daa8895",
   "tests/unit/job.mjs": "5af29b0baadb8e88",
   "tests/unit/job1-report.test.mjs": "8f9966bbb7dac4ed",
   "tests/unit/job3-tidy.test.mjs": "d8bca52ca38d90f5",

@@ -131,17 +131,36 @@ If nothing fits: "Watch her eyes just before you shoot."
 - The card must never cover the goal, where the shot map is. Lower the camera's look-at height on the `over` screen: about -0.6 on wide screens and -1.9 on tall ones.
 - While the card is open, move the sound button to the top right.
 
-### 3.5 The meter
+### 3.5 The display
 
-`docs/meter.png` and `docs/meter-phone.png` show it. Players look at the goal, so the meter sits right above the crossbar, in the middle.
+`docs/display-wide.png` and `docs/display-phone.png` show it. **Players look at the goal, so everything they need sits right above or right below it.** Nothing useful goes in the corners. Only the sound button stays there.
 
-- `#read` is one rounded plum bar: the words "She reads you", a track, and the number, such as "57%". It is not inside `#hud`'s left column any more.
-- Inside the track, `#read-fill` is as wide as the number says, with a round eye (white with a dark pupil) at its end.
+**Above the crossbar: `#hud`**, two rounded plum bars, centered, one on top of the other:
+
+1. `#tally`: `#hearts` on the left, `#score` in the middle (about 42 px), `#stars` on the right. `#combo` ("x3") is a small gold badge on the top right corner of this bar, hidden when it is empty.
+2. `#read`, the meter: the words "She reads you", a track, and the number, such as "57%". Inside the track, `#read-fill` is as wide as the number says, with a round eye (white with a dark pupil) at its end.
+
+**Below the goal line: `#under`**, one centered row:
+
+1. `#progress`: `#gloves` (8 small icons), then `#next` ("Next glove in 1 goal").
+2. `#power`: the gold labels for powers in use. They wrap to a second row if there is no room.
+
+**Position.** Work out where the crossbar and the goal line are on screen by projecting them with the camera at rest: at `(0, 2.35, camZ)`, looking at `(0, 1.65, 0)`. Do this whenever the window changes size, not during shots, so the display never jumps. Set the results as the CSS variables `--bar` and `--line`. On tall screens the ball is right under the goal line, so put `#under` just below the ball instead.
+
+**The meter.**
+
 - It uses `reading(S.log, 6)`. The fill and the number are blue up to 45, gold up to 64, red from 65.
-- When the number changes, the fill slides there and the whole meter gives one quick bump, unless "reduce motion" is on.
-- Wide screens: up to 520 px wide, text about 22 px, number about 27 px. Phones: 90% of the width, text 16 px, number 20 px.
-- Place it by projecting a point just above the crossbar with the game's camera, the way `pop` does, so it sits in the right spot on every screen. It must not cover "Next glove", the combo or the goal.
-- It stays hidden until there have been 3 shots, and while a round title or the balloons are showing.
+- When the number changes, the fill slides there and the bar gives one quick bump, unless "reduce motion" is on.
+- It appears after 3 shots, and is hidden while a round title or the balloons are showing. Keep its space free while it is hidden, so the bar above it does not move.
+- It has to appear in a real game, not only in the test modes. Do not make it depend on timers or on elements that the test modes skip.
+
+**Time left.** Add a second ring around the aim, `aimClock`, that shrinks with the clock and turns red like the ring around the ball. The ring around the ball stays, for touch screens.
+
+**Losing a heart** gives `#hearts` a short shake.
+
+**Round titles** ("Round 3", "Pick a power") move down to the middle of the goal, so they do not cover the display.
+
+**Sizes.** Hearts about 30 px, stars 27 px, gloves 21 px, text at least 17 px. On phones: hearts 22, stars 20, gloves 17, text at least 15 px.
 
 ## 4. Jobs 2 and 3: tidy code
 

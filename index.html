@@ -18,19 +18,6 @@
       <div>
         <div id="hearts" role="img"></div>
         <div id="stars" aria-hidden="true"></div>
-        <div id="read" hidden>
-          <span id="read-value"></span>
-          <div
-            id="read-track"
-            role="meter"
-            aria-label="How well Octavia reads your shots"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="0"
-          >
-            <div id="read-fill"></div>
-          </div>
-        </div>
       </div>
       <div id="mid">
         <div id="score" aria-live="off">0</div>
@@ -38,6 +25,20 @@
         <div id="combo"></div>
       </div>
       <div id="gloves" role="img"></div>
+    </div>
+    <div id="read" hidden>
+      <span id="read-label">She reads you</span>
+      <div
+        id="read-track"
+        role="meter"
+        aria-label="How well Octavia reads your shots"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <div id="read-fill"><span id="read-eye"></span></div>
+      </div>
+      <span id="read-value"></span>
     </div>
     <div id="power"></div>
     <div id="pops" aria-live="polite"></div>

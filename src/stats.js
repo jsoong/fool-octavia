@@ -38,6 +38,20 @@ export function report(log, won) {
       bestStreak = Math.max(bestStreak, streak);
     } else streak = 0;
   }
+  let streakEnd = null;
+  if (bestStreak >= 10) {
+    let run = 0;
+    for (const shot of log) {
+      if (shot.kind === 'goal') run++;
+      else {
+        if (run === bestStreak) {
+          streakEnd = shot;
+          break;
+        }
+        run = 0;
+      }
+    }
+  }
   for (const shot of active) {
     const place = PLACE(shot),
       entry = places.get(place) || { count: 0 };
@@ -62,7 +76,8 @@ export function report(log, won) {
       (shot) => Math.abs(shot.x) > 2.3 && (shot.y < 1.05 || shot.y > 2.05),
     ).length,
     gaps = log.filter((shot) => shot.kind === 'goal' && Number.isFinite(shot.gap)).map((shot) => shot.gap),
-    closest = gaps.length ? `${Math.max(1, Math.round(Math.min(...gaps) * 91))} cm` : 'None',
+    closestCm = gaps.length ? Math.max(1, Math.round(Math.min(...gaps) * 91)) : null,
+    closest = closestCm === null ? 'None' : `${closestCm} cm`,
     rows = [
       ['Shots scored', `${goals} of ${shots}`],
       ['Best streak', `${bestStreak}`],
@@ -123,16 +138,44 @@ export function report(log, won) {
   if (late >= 2) tip = `The clock beat you ${times(late)}. Any shot is better than none.`;
   else if (told.length >= 4 && toldTrue / told.length >= 0.6)
     tip = `Your aim gave away ${toldTrue} shots. Point somewhere else, then flick.`;
-  else if (type[0] === 'Creature of Habit') tip = 'Try the opposite side and she has to start over.';
-  else if (mostCount >= 4 && mostCount / n >= 0.36)
-    tip = `You went ${mostPlace} ${times(mostCount)}. She noticed.`;
-  else if (misses >= 2) tip = `${misses} shots missed the goal. Aim just inside the post.`;
-  else if (bodySaves >= 2) tip = `${bodySaves} shots went straight at her. Go around.`;
-  else if (saveTip && saveTip.share >= 0.4)
-    tip = `She stopped ${saveTip.count} of your ${saveTip.total} shots ${saveTip.place}.`;
-  else if (stars === 0 && n >= 8) tip = 'Three stars win back a heart. Go get them.';
-  else if (fakeShots.length < 2 && n >= 6)
-    tip = 'You hardly faked. Hover over one corner, then shoot at another.';
-  else tip = 'Watch her eyes just before you shoot.';
+  else {
+    const tips = [],
+      h = Math.floor(n / 2),
+      byTime = active
+        .map((shot, index) => ({ shot, index }))
+        .sort((a, b) => a.shot.used - b.shot.used || a.index - b.index),
+      quickGoals = byTime.slice(0, h).filter(({ shot }) => shot.kind === 'goal').length,
+      slowGoals = byTime.slice(-h).filter(({ shot }) => shot.kind === 'goal').length,
+      earlyRead = h >= 5 ? reading(active.slice(0, h)) : null,
+      laterRead = h >= 5 ? reading(active.slice(-h)) : null,
+      unusedPlace = ['high left', 'high right', 'low left', 'low right', 'high center'].find(
+        (place) => !places.has(place),
+      );
+    if (type[0] === 'Creature of Habit') tips.push('Try the opposite side and she has to start over.');
+    if (type[0] !== 'Creature of Habit' && mostCount >= 4 && mostCount / n >= 0.36)
+      tips.push(`You went ${mostPlace} ${times(mostCount)}. She noticed.`);
+    if (misses >= 2) tips.push(`${misses} shots missed the goal. Aim just inside the post.`);
+    if (bodySaves >= 2) tips.push(`${bodySaves} shots went straight at her. Go around.`);
+    if (saveTip && saveTip.share >= 0.4)
+      tips.push(`She stopped ${saveTip.count} of your ${saveTip.total} shots ${saveTip.place}.`);
+    if (streakEnd?.kind === 'save')
+      tips.push(`She ended your run of ${bestStreak} goals ${PLACE(streakEnd)}.`);
+    else if (streakEnd?.kind === 'miss') tips.push(`A wide shot ended your run of ${bestStreak} goals.`);
+    else if (streakEnd?.kind === 'late') tips.push(`The clock ended your run of ${bestStreak} goals.`);
+    if (fakeShots.length >= 2 && fakeGoals === fakeShots.length && fakeShots.length < n / 2)
+      tips.push(`All ${fakeShots.length} of your fakes worked. Use more of them.`);
+    if (fakeShots.length < 2 && n >= 6)
+      tips.push('You hardly faked. Hover over one corner, then shoot at another.');
+    if (n >= 10 && unusedPlace) tips.push(`You never shot ${unusedPlace}. She never had to guard it.`);
+    if (h >= 5 && slowGoals - quickGoals >= h * 0.25)
+      tips.push(
+        `You scored ${slowGoals} of ${h} when you took your time, and ${quickGoals} of ${h} when you rushed.`,
+      );
+    if (h >= 5 && earlyRead !== null && laterRead !== null && laterRead - earlyRead >= 10)
+      tips.push(`She read you ${earlyRead}% at first and ${laterRead}% later. Change it up.`);
+    if (stars === 0 && n >= 8) tips.push('Three stars win back a heart. Go get them.');
+    if (closestCm !== null && closestCm <= 4) tips.push(`One goal missed her glove by ${closestCm} cm.`);
+    tip = tips.length ? tips[log.length % tips.length] : 'Watch her eyes just before you shoot.';
+  }
   return { type, tip, read: reads, streak: bestStreak, goals, shots, rows };
 }

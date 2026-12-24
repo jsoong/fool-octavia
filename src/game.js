@@ -1013,6 +1013,8 @@ const ICON = {
     '<svg viewBox="0 0 24 24"><path d="M6 21v-6L3.500 11a1.700 1.700 0 0 1 2.800-1.900L7.500 11V5a1.500 1.500 0 0 1 3 0V3.500a1.500 1.500 0 0 1 3 0V5a1.500 1.500 0 0 1 3 0v2a1.500 1.500 0 0 1 3 0v7l-2 4v3z"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.700 7.200.8-5.400 4.900 1.500 7.100L12 17.900l-6.300 3.600 1.500-7.100L1.800 9.500 9 8.700z"/></svg>',
 };
+let shownRead = null,
+  titleUntil = 0;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
   mult = () => Math.min(5, 1 + Math.floor(S.combo / 3));
 function hud() {
@@ -1028,12 +1030,22 @@ function hud() {
   set('gloves', 8, k, ICON.glove);
   set('stars', 3, S.stars, ICON.star);
   const read = reading(S.log, 6);
-  $('read').hidden = S.shots < 3 || read === null;
   if (read !== null) {
-    $('read-value').textContent = `She reads you ${read}%`;
+    const color = read <= 45 ? 'read-blue' : read <= 64 ? 'read-gold' : 'read-red',
+      changed = read !== shownRead;
+    $('read-value').textContent = `${read}%`;
+    $('read-value').className = color;
     $('read-fill').style.width = `${read}%`;
-    $('read-fill').className = read <= 45 ? 'read-blue' : read <= 64 ? 'read-gold' : 'read-red';
+    $('read-fill').className = color;
     $('read-track').setAttribute('aria-valuenow', read);
+    if (changed) {
+      shownRead = read;
+      if (S.shots >= 3 && !calm) {
+        $('read').classList.remove('bump');
+        void $('read').offsetWidth;
+        $('read').classList.add('bump');
+      }
+    }
   }
   $('hearts').setAttribute('aria-label', plural(S.lives, 'heart') + ' left');
   $('gloves').setAttribute('aria-label', `She has ${k} of 8 gloves`);
@@ -1051,6 +1063,21 @@ function hud() {
       b.textContent = `${name} ${id === 'cannon' ? 'ready' : 'x' + S.pow[id]}`;
       $('power').append(b);
     }
+}
+function placeRead() {
+  const meter = $('read');
+  meter.hidden =
+    S.shots < 3 ||
+    shownRead === null ||
+    S.mode === 'ready' ||
+    S.mode === 'pick' ||
+    S.mode === 'pickfly' ||
+    S.mode === 'picked' ||
+    S.t < titleUntil;
+  if (meter.hidden) return;
+  const at = V(S.sway, GOAL.h + 0.25, 0.4).project(cam);
+  meter.style.left = `${(at.x + 1) * 50}%`;
+  meter.style.top = `${(1 - at.y) * 50}%`;
 }
 function pop(text, cls = '', x = 0, y = 2) {
   if (lite) return;
@@ -1094,6 +1121,7 @@ function start() {
     slow: 1,
     won: false,
   });
+  shownRead = null;
   $('mute').classList.remove('over');
   marks.clear();
   heat.material.opacity = 0;
@@ -1110,6 +1138,7 @@ const wear = () =>
 function enter() {
   S.mode = 'ready';
   S.wait = 1.35;
+  titleUntil = S.t + 1.7;
   if (S.round === 8 && S.lives < 3) {
     S.lives++;
     pop('Heart back!', 'hot', 0, 3.2);
@@ -1120,6 +1149,7 @@ function enter() {
   );
   SFX.round();
   hud();
+  placeRead();
 }
 function ready() {
   const k = S.round,
@@ -1289,10 +1319,11 @@ function shoot(x, y) {
   S.mode = 'fly';
   S.f = 0;
   S.shots++;
-  const gap =
-    S.shot.kind === 'goal' && all.length === 1 && !cannon
-      ? Math.max(0, Math.min(...S.gloves.map((glove) => Math.hypot(glove.x - x, glove.y - y))) - REACH * g)
-      : null;
+  const usedCannon = cannon && !S.pow.cannon,
+    gap =
+      all.length === 1 && !usedCannon
+        ? Math.min(...S.gloves.map((glove) => Math.hypot(glove.x - x, glove.y - y))) - REACH * g
+        : null;
   S.log.push({
     x,
     y,
@@ -1734,6 +1765,8 @@ function step(real) {
   camZ0 = ease(camZ0, tight, 5, real);
   cam.position.set(Math.sin(S.t * 53) * k, 2.35 + Math.cos(S.t * 47) * k, camZ + camZ0);
   cam.lookAt(0, look, 0);
+  cam.updateMatrixWorld();
+  placeRead();
 }
 let camZ0 = -2.6,
   look = 0.55,

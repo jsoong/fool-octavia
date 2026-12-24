@@ -130,61 +130,114 @@ test('Job 1: the meter appears after three shots', async ({ page }) => {
   await expect(page.locator('#read')).toHaveText(/She reads you\s+\d+%/);
 });
 
-test('Job 1: nobody can miss the meter', async ({ page }) => {
-  need(1);
-  // Where the top of the goal is on each screen, measured in the game.
+test.describe('Job 1: the display', () => {
+  test.use({ deviceScaleFactor: 1.5 }); // like Windows at 150%
+
+  // Where the goal is on each screen, measured in the game.
   const screens = [
-    { width: 1200, height: 700, crossbar: 213, wide: 400, text: 20 },
-    { width: 390, height: 780, crossbar: 324, wide: 280, text: 15 },
+    { width: 1200, height: 700, bar: 213, line: 485, left: 235, right: 925, wide: 400, text: 20 },
+    { width: 1536, height: 730, bar: 222, line: 506, left: 390, right: 1095, wide: 400, text: 20 },
+    { width: 390, height: 780, bar: 324, line: 455, left: 15, right: 375, wide: 280, text: 15 },
   ];
-  for (const { width, height, crossbar, wide, text } of screens) {
-    await page.setViewportSize({ width, height });
-    if (page.url() === 'about:blank') await open(page, { mode: 'step' });
-    else {
-      await page.reload();
-      await page.waitForFunction(() => window.game);
-    }
-    await page.evaluate(installPlayer);
-    const at = (mode) =>
-      page.evaluate((m) => {
+
+  for (const { width, height, bar, line, left, right, wide, text } of screens) {
+    test(`everything is next to the goal at ${width}x${height}`, async ({ page }) => {
+      need(1);
+      await page.setViewportSize({ width, height });
+      await open(page, { mode: 'step' });
+      await page.evaluate(installPlayer);
+      await page.evaluate(() => (window.seed(5), window.playGame({ stopAfter: 5 })));
+      const mode = await page.evaluate(() => {
         const { S, step, render } = window.game;
-        for (let i = 0; i < 3000 && S.mode !== m; i++) step(1 / 60);
+        S.lives = 3;
+        for (let i = 0; i < 3000 && S.mode !== 'aim'; i++) step(1 / 60);
+        Object.assign(S, { lives: 2, stars: 2, combo: 7, score: 24500, pow: { triple: 2, cannon: 1 } });
+        S.mode = 'ready'; // starts a fresh turn, which draws the display again
+        S.wait = 0;
+        for (let i = 0; i < 40; i++) {
+          step(1 / 60);
+          S.clock = 2;
+        }
         render();
         return S.mode;
-      }, mode);
-    await page.evaluate(() => (window.seed(5), window.playGame({ stopAfter: 5 })));
-    await page.evaluate(() => (window.game.S.lives = 3));
-    expect(await at('aim')).toBe('aim');
-    await page.evaluate(() => {
-      const { S, step } = window.game;
-      for (let i = 0; i < 40; i++) {
-        S.clock = 2;
-        step(1 / 60);
-      }
-    });
-    await page.waitForTimeout(800); // let the bar finish moving
-    const box = await page.locator('#read').boundingBox();
-    const where = `at ${width}x${height}`;
-    expect(box.width, `meter width ${where}`).toBeGreaterThanOrEqual(wide);
-    expect(Math.abs(box.x + box.width / 2 - width / 2), `meter is centered ${where}`).toBeLessThan(6);
-    expect(box.y + box.height, `meter sits above the goal ${where}`).toBeLessThanOrEqual(crossbar + 4);
-    expect(box.y + box.height, `meter sits close to the goal ${where}`).toBeGreaterThan(crossbar - 60);
-    const next = await page.locator('#next').boundingBox();
-    expect(box.y, `meter is below "Next glove" ${where}`).toBeGreaterThanOrEqual(next.y + next.height);
-    const look = await page.evaluate(() => {
-      const fill = document.querySelector('#read-fill');
-      return {
-        size: parseFloat(getComputedStyle(document.querySelector('#read')).fontSize),
-        shown: parseInt(document.querySelector('#read').textContent.match(/\d+/)[0]),
-        filled: (100 * fill.getBoundingClientRect().width) / fill.parentElement.getBoundingClientRect().width,
+      });
+      expect(mode).toBe('aim');
+      const box = async (id) => {
+        const b = await page.locator('#' + id).boundingBox();
+        expect(b, `#${id} is on screen`).not.toBeNull();
+        return { ...b, right: b.x + b.width, bottom: b.y + b.height };
       };
+      for (const id of ['hearts', 'score', 'stars', 'read', 'gloves', 'next', 'power']) {
+        const b = await box(id);
+        expect(b.x, `#${id} is not off to the left`).toBeGreaterThanOrEqual(left - 15);
+        expect(b.right, `#${id} is not off to the right`).toBeLessThanOrEqual(right + 40);
+      }
+      for (const id of ['hearts', 'score', 'stars', 'read']) {
+        const b = await box(id);
+        expect(b.bottom, `#${id} is above the crossbar`).toBeLessThanOrEqual(bar + 3);
+        expect(b.y, `#${id} is close to the crossbar`).toBeGreaterThan(bar - 135);
+      }
+      for (const id of ['gloves', 'next', 'power']) {
+        const b = await box(id);
+        expect(b.y, `#${id} is below the goal`).toBeGreaterThanOrEqual(line);
+        expect(b.y, `#${id} is close to the goal`).toBeLessThan(line + 110);
+      }
+      const read = await box('read');
+      const score = await box('score');
+      expect(Math.abs((read.x + read.right) / 2 - width / 2), 'the meter is centered').toBeLessThan(6);
+      expect(read.y, 'the meter does not cover the score').toBeGreaterThanOrEqual(score.bottom - 1);
+      expect(read.width, 'the meter is wide').toBeGreaterThanOrEqual(wide);
+      const size = await page.locator('#read').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+      expect(size, 'the meter text is big enough').toBeGreaterThanOrEqual(text);
+      const off = () =>
+        page.evaluate(() => {
+          const fill = document.querySelector('#read-fill');
+          const shown = parseInt(document.querySelector('#read').textContent.match(/\d+/)[0]);
+          const share = fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width;
+          return Math.abs(100 * share - shown);
+        });
+      await expect.poll(off, { message: 'the bar matches the number', timeout: 10_000 }).toBeLessThan(4);
+      // It must not sit on top of the round title.
+      await page.evaluate(() => window.game.enter());
+      await expect(page.locator('#read')).toBeHidden();
     });
-    expect(look.size, `meter text ${where}`).toBeGreaterThanOrEqual(text);
-    expect(Math.abs(look.filled - look.shown), `bar matches the number ${where}`).toBeLessThan(4);
-    // It must not sit on top of the round title.
-    await page.evaluate(() => window.game.enter());
-    await expect(page.locator('#read')).toBeHidden();
   }
+
+  test('the aim shows how much time is left', async ({ page }) => {
+    need(1);
+    await open(page, { mode: 'step' });
+    const counts = await page.evaluate(() => {
+      const { S, start, step, aim } = window.game;
+      start();
+      while (S.mode !== 'aim') step(1 / 60);
+      const at = (share) => {
+        S.clock = S.max * share;
+        step(0.001);
+        return aim.children.map((m) => m.geometry.drawRange.count);
+      };
+      const full = at(0.95);
+      const low = at(0.3);
+      return full.some((n, i) => Number.isFinite(n) && low[i] < n * 0.5);
+    });
+    expect(counts).toBe(true);
+  });
+});
+
+test('Job 1: the meter shows up in a real game', async ({ page }) => {
+  need(1);
+  test.setTimeout(200_000);
+  await page.setViewportSize({ width: 480, height: 320 });
+  const errors = await open(page); // no test mode: this is the game as people play it
+  await page.locator('#play').click();
+  let left = true;
+  await expect(async () => {
+    if (await page.locator('#again').isVisible()) await page.locator('#again').click();
+    left = !left;
+    await page.mouse.click(left ? 145 : 345, 110);
+    expect(await page.locator('#read').isVisible()).toBe(true);
+  }).toPass({ timeout: 180_000, intervals: [300] });
+  await expect(page.locator('#read')).toHaveText(/She reads you\s+\d+%/);
+  expect(errors).toEqual([]);
 });
 
 test('Job 4: a finished game goes on the board with a friendly name', async ({ page }) => {

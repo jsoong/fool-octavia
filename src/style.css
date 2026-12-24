@@ -83,25 +83,83 @@ body {
   fill: #ffc233;
 }
 #read {
-  width: min(190px, 32vw);
-  margin-top: 4px;
-  padding: 4px 8px;
-  border-radius: 12px;
-  background: #3b1537cc;
-  font-size: 14px;
-  line-height: 1.2;
+  position: fixed;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(520px, calc(100vw - 32px));
+  padding: 8px 18px;
+  border-radius: 99px;
+  background: #3b1537e8;
+  font-size: 22px;
+  line-height: 1;
+  text-shadow: 0 2px 0 #3b1537;
+  pointer-events: none;
+  translate: -50% -100%;
+}
+#read-label,
+#read-value {
+  white-space: nowrap;
+}
+#read-value {
+  font-size: 27px;
+  font-weight: 700;
+}
+#read-value.read-blue {
+  color: #7fb0ff;
+}
+#read-value.read-gold {
+  color: #ffc233;
+}
+#read-value.read-red {
+  color: #ff6b6b;
 }
 #read-track {
-  height: 8px;
-  margin-top: 4px;
-  overflow: hidden;
+  position: relative;
+  flex: 1;
+  min-width: 40px;
+  height: 12px;
   border-radius: 99px;
   background: #0007;
 }
 #read-fill {
+  position: relative;
   width: 0;
   height: 100%;
   border-radius: inherit;
+  transition: width 0.45s ease;
+}
+#read-eye {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff1d6;
+  border-radius: 50%;
+  background: #fff1d6;
+  box-shadow: 0 0 0 2px #3b1537;
+  transform: translate(50%, -50%);
+}
+#read-eye::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3b1537;
+  content: '';
+  transform: translate(-50%, -50%);
+}
+#read.bump {
+  animation: read-bump 0.28s ease-out;
+}
+@keyframes read-bump {
+  50% {
+    scale: 1.05;
+  }
 }
 .read-blue {
   background: #7fb0ff;
@@ -419,6 +477,23 @@ button:focus-visible {
   }
   #stars i {
     width: 14px;
+  }
+  #read {
+    gap: 10px;
+    width: 90vw;
+    padding: 7px 14px;
+    font-size: 16px;
+  }
+  #read-value {
+    font-size: 20px;
+  }
+  #read-track {
+    height: 10px;
+  }
+  #read-eye {
+    width: 20px;
+    height: 20px;
+    border-width: 2px;
   }
   .card {
     padding: 16px;

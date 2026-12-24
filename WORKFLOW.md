@@ -13,6 +13,7 @@ The work after that first commit happens in WebStorm. The log below says which t
 | Date | Job | Tool | What it did | What I changed, rejected or noticed | Checks |
 |---|---|---|---|---|---|
 | 2026-12-24 | 1 | Junie (gpt-6-luna) | Added the shot-by-shot stats report and live reading meter. |  | npm run format; npm run check 1 |
+| 2026-12-24 | 1b | Junie (gpt-6-luna) | Improved shot tips and moved the reading meter above the goal. |  | npm run format; npm run check 1 |
 
 ## Moments worth telling
 
