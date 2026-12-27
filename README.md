@@ -58,4 +58,14 @@ In WebStorm with Junie, starting from a prototype made with Claude. [WORKFLOW.md
 
 ## Credits
 
-[Three.js](https://threejs.org) (MIT) and the [Fredoka](https://fonts.google.com/specimen/Fredoka) typeface (SIL Open Font License). All characters, art, music and sound effects are original and made in code. The game is under the [AGPL-3.0 license](LICENSE).
+[Three.js](https://threejs.org) and the [Fredoka](https://fonts.google.com/specimen/Fredoka) typeface are used under [their own licenses](public/third-party-licenses.txt). All characters, art, music and sound effects are original and made in code.
+
+## License
+
+Copyright (c) 2026 Jason Soong
+
+Fool Octavia is open source under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0). You may use, change and share it. If you share a changed version, or let people play one online, you have to give them its full source code under the same license.
+
+The license does not include the right to use the name "Fool Octavia" as a trademark, so please give your own version a different name.
+
+Would you like to use it on other terms, for example a version for your own event without publishing your changes? [Open an issue](https://github.com/jsoong/fool-octavia/issues) and ask.

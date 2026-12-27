@@ -17,7 +17,7 @@ Deadline: **January 12, 2027, 2:00 PM New York time** (11:00 AM Pacific). You ca
 ## 3. Put it online
 
 - [ ] **Settings > Pages > Build and deployment > Source: GitHub Actions**
-- [ ] **Actions > Put the game online > Run workflow**. Wait for the green tick, about two minutes
+- [ ] **Actions > Publish to GitHub Pages > Run workflow**. Wait for the green tick, about two minutes
 - [ ] https://jsoong.github.io/fool-octavia/ opens in a private window and on your phone
 - [ ] On the repository's main page, click the gear beside **About** and put that link under **Website**
 
