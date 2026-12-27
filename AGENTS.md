@@ -13,6 +13,7 @@ A 3D penalty shootout for event booths, made with Three.js and plain JavaScript 
 ## Never
 
 - Never change anything in `tests/` or `tools/`, or the two config files in the main folder. The one exception is `tools/offline.mjs`, in job 7. If a check looks wrong, stop and say why.
+- Never change `prototype/`, `music/` or `public/sound/`. They are finished.
 - Never change how the game plays: scores, timing, the odds, or the order of the calls to `Math.random()` and `rnd()` during a game. The replay check will catch it.
 - Never add a package, a web font, a tracker, or anything loaded from the internet while the game runs.
 - Never use names, characters, logos or art from Cloud9, JetBrains, Riot Games or any other game.
@@ -24,7 +25,7 @@ A 3D penalty shootout for event booths, made with Three.js and plain JavaScript 
 |---|---|
 | `npm run dev` | Runs the game at http://localhost:5173 |
 | `npm run format` | Formats the code |
-| `npm run check 1` | Runs everything job 1 has to pass (0 to 9) |
+| `npm run check 1` | Runs everything job 1 has to pass (0 to 9, and 2b) |
 | `npm run bots` | Plays 250 games and prints how hard the game is |
 
 ## Code style

@@ -10,7 +10,12 @@ export async function open(page, { mode, url = '/' } = {}) {
   });
   if (mode) await page.addInitScript((m) => (window.testMode = m), mode);
   await page.goto(url);
-  if (mode) await page.waitForFunction(() => window.game);
+  if (mode)
+    await page
+      .waitForFunction(() => window.game, null, { timeout: 15_000 })
+      .catch(() => {
+        throw new Error(`The game did not start. ${errors.join(' ') || 'window.game is missing.'}`);
+      });
   return errors;
 }
 

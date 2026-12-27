@@ -35,6 +35,10 @@ test('a mouse click away from her glove scores', async ({ page }) => {
     return S.goals;
   });
   expect(goals).toBe(1);
+  // The points may need a moment to arrive.
+  await page.evaluate(() => {
+    for (let i = 0; i < 90; i++) window.game.step(1 / 60);
+  });
   await expect(page.locator('#score')).not.toHaveText('0');
 });
 

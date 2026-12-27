@@ -1,5 +1,7 @@
 # Start here
 
+> **Where this stands.** Jobs 1, 1b, 1c, 1d and 2 are done, and job 2b is the last one before the contest. Jobs 3 to 9 are plans for afterwards. To enter the contest, follow `docs/SUBMISSION.md`.
+
 This folder holds the game you have been playing, set up as a project, plus nine jobs that turn it into the finished entry. You do them in WebStorm: Junie builds, you review, play and commit.
 
 JetBrains changes its screens often. If a button has a slightly different name, look for the closest one.

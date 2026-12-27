@@ -1,0 +1,460 @@
+--- before/game.js
++++ after/game.js
+@@ -1,7 +1,9 @@
+ import * as T from 'three';
+ import { Brain, judge, glovesFor, clockFor, GOAL, GRID, REACH, ROUNDS, TO_WIN } from './brain.js';
+ import { report, reading } from './stats.js';
+-import { audio, music, murmur, play, setSound, tension } from './sound.js';
++import { createParty, flyPoints, stamp } from './party.js';
++import { createStorm } from './storm.js';
++import { audio, beat, music, murmur, play, rise, setSound, tension } from './sound.js';
+ const $ = (id) => document.getElementById(id),
+   V = (x, y, z) => new T.Vector3(x, y, z),
+   lerp = T.MathUtils.lerp,
+@@ -322,17 +324,34 @@
+   );
+ }
+ scene.add(crowd, eyesI);
+-let cheer = 0;
++let cheer = 0,
++  party = null,
++  storm = null;
++const eyeAt = V(0, 0, 0),
++  body = { position: V(0, 0, 0), rotation: new T.Euler() };
+ function moveCrowd(t) {
+   fans.forEach((f, i) => {
+-    const hop = Math.abs(Math.sin(t * (3 + cheer * 6) * f.k + f.p)) * (0.05 + cheer * 0.55);
+-    O.position.set(f.x, f.y + hop, f.z);
+-    O.rotation.set(0, 0, Math.sin(t * 2 + f.p) * 0.07);
+-    O.scale.set(f.s * (1 - hop * 0.12), f.s * (1.12 + hop * 0.2), f.s);
++    if (storm?.on) {
++      const p = storm.place(i, f);
++      O.position.set(p.x, p.y, p.z);
++      O.rotation.set(0, p.yaw, p.tilt);
++      O.scale.set(f.s * (1 - p.squash * 0.5), f.s * (1.12 + p.squash), f.s * (1 - p.squash * 0.5));
++    } else {
++      const hop =
++        Math.abs(Math.sin(t * (3 + cheer * 6) * f.k + f.p)) * (0.05 + cheer * 0.3) +
++        (party?.jump(f.x, f.k - 0.7) ?? 0);
++      O.position.set(f.x, f.y + hop, f.z);
++      O.rotation.set(0, 0, Math.sin(t * 2 + f.p) * 0.07);
++      O.scale.set(f.s * (1 - hop * 0.12), f.s * (1.12 + hop * 0.2), f.s);
++    }
+     O.updateMatrix();
+     crowd.setMatrixAt(i, O.matrix);
++    storm?.on && storm.hat(i, f, O);
++    body.position.copy(O.position);
++    body.rotation.copy(O.rotation);
+     for (const s of [0, 1]) {
+-      O.position.set(f.x + (s ? 0.17 : -0.17) * f.s, f.y + hop + 0.16 * f.s, f.z + 0.5 * f.s);
++      eyeAt.set((s ? 0.17 : -0.17) * f.s, 0.16 * f.s, 0.5 * f.s).applyEuler(body.rotation);
++      O.position.copy(body.position).add(eyeAt);
+       O.scale.setScalar(f.s);
+       O.updateMatrix();
+       eyesI.setMatrixAt(i * 2 + s, O.matrix);
+@@ -393,10 +412,14 @@
+   const lid = mesh(new T.SphereGeometry(0.375, 28, 14, 0, 6.2832, 0, Math.PI / 2), skin);
+   g.add(lid);
+   head.add(g);
+-  return { pu, lid, s };
++  return { g, pu, lid, s };
+ });
+ const mouth = mesh(new T.TorusGeometry(0.17, 0.042, 10, 24, Math.PI), dark, 0, -0.3, 0.83, false);
+ head.add(mouth);
++const gape = ball3(0.17, dark, 0, -0.38, 0.76);
++gape.castShadow = false;
++gape.visible = false;
++head.add(gape);
+ const grip = { v: 1 };
+ class Tentacle {
+   constructor(i) {
+@@ -590,7 +613,8 @@
+   face.lean = lerp(face.lean, face.tlean, k * 0.6);
+   face.squash *= Math.exp(-dt * 6);
+   face.hop *= Math.exp(-dt * 3);
+-  const blink = t % 3.7 < 0.12 ? 1 : 0,
++  const gasp = party?.shock() ?? 0,
++    blink = t % 3.7 < 0.12 && !gasp ? 1 : 0,
+     bob = Math.sin(t * 2.2) * 0.045,
+     sq = face.squash * Math.sin(t * 26) * 0.5 + bob * 0.4;
+   head.scale.set(1 - sq, 1 + sq, 1 - sq);
+@@ -600,14 +624,19 @@
+   head.rotation.x = -face.y * 0.12;
+   for (const e of eyes) {
+     const d = V(face.x * 1.25, face.y * 1.1, 1).normalize();
+-    e.pu.position.copy(d).multiplyScalar(0.27);
++    e.pu.position.copy(d).multiplyScalar(0.27 + 0.045 * gasp);
+     e.pu.lookAt(e.pu.getWorldPosition(V(0, 0, 0)).add(d));
+-    e.lid.rotation.x = lerp(-1.05, 0.55, Math.max(face.lid, blink));
++    e.pu.scale.set(1 - 0.4 * gasp, 1 - 0.4 * gasp, 1);
++    e.g.scale.setScalar(1 + 0.2 * gasp);
++    e.lid.rotation.x = lerp(-1.05, 0.55, Math.max(face.lid * (1 - gasp), blink));
+     e.lid.rotation.z = e.s * (face.smile < 0 ? 0.28 : -0.12);
+   }
+   mouth.rotation.z = face.smile > 0 ? Math.PI : 0;
+   mouth.scale.set(1 + Math.abs(face.smile) * 0.35, Math.max(0.12, Math.abs(face.smile)) * 1.15, 1);
+   mouth.position.y = face.smile > 0 ? -0.25 : -0.36;
++  mouth.visible = gasp < 0.05;
++  gape.visible = !mouth.visible;
++  gape.scale.set(0.8 + 0.25 * gasp, 0.7 + 0.75 * gasp, 0.5);
+   for (const a of arms) a.update(dt, t, face.lean * 0.5);
+ }
+ 
+@@ -833,6 +862,13 @@
+   });
+ }
+ 
++if (!lite) party = createParty({ scene, home: () => G, post, crowd: crowd.material, back, calm });
++const pulse = () => beat() ?? S.t * 2.2; // the beat of the music, or a steady count without sound
++if (!lite) storm = createStorm({ scene, fans, crowd: crowd.material, head, cam, calm, beat: pulse });
++let hold = 0; // the picture freezes for a blink when the ball hits the net
++let shownScore = 0,
++  scoreFrom = 0,
++  scoreAt = 1;
+ let mute = false;
+ // ---------- game ----------
+ const LAG = 0.3; // she reacts a third of a second late, so a quick flick fools her
+@@ -869,6 +905,7 @@
+   dark: 0,
+   wantDark: 0,
+   duck: 0,
++  dance: 0,
+ };
+ const ICON = {
+   heart:
+@@ -920,7 +957,10 @@
+     void $('hearts').offsetWidth;
+     $('hearts').classList.add('shake');
+   }
+-  $('score').textContent = S.score.toLocaleString();
++  if (scoreAt >= 1) {
++    shownScore = S.score;
++    $('score').textContent = shownScore.toLocaleString();
++  }
+   const m = mult();
+   $('combo').textContent = m > 1 ? `x${m}` : '';
+   $('next').textContent =
+@@ -989,8 +1029,12 @@
+     pow: {},
+     slow: 1,
+     won: false,
++    dance: 0,
+   });
++  storm?.stop();
++  document.querySelector('.stamp.long')?.remove();
+   shownRead = null;
++  scoreAt = 1;
+   $('mute').classList.remove('over');
+   marks.clear();
+   heat.material.opacity = 0;
+@@ -1092,6 +1136,7 @@
+     l.t.material.needsUpdate = true;
+   });
+   banner('Pick a power', 'Shoot a balloon');
++  rise(true);
+ }
+ const ray = new T.Raycaster(),
+   plane = new T.Plane(V(0, 0, 1), 0),
+@@ -1121,6 +1166,7 @@
+ });
+ R.domElement.addEventListener('pointerdown', (e) => {
+   audio();
++  if (S.dance > 0 && S.dance < 4) return showReport(); // a click skips to the score
+   const p = toGoal(e);
+   if (!p || !playing()) return;
+   point(p.x, p.y);
+@@ -1219,6 +1265,44 @@
+   S.curve = rnd(0.9, -0.9);
+   S.tense = !calm && (S.lives === 1 || r.close || (k === 8 && S.boss === TO_WIN - 1));
+ }
++/** Everything you see when the ball goes in. */
++function celebrate(x, y, pts, { word, special }) {
++  if (lite) return;
++  hold = party.goal(x + S.sway, y, S.combo, special);
++  const line =
++    S.combo > 2 && S.combo % 3 === 0 && S.combo <= 12
++      ? `${S.combo} in a row: points x${mult()}`
++      : S.combo > 1
++        ? `${S.combo} in a row`
++        : '';
++  stamp($('pops'), word, line, special || S.combo > 2);
++  const v = V(x + S.sway, y, 0.4).project(cam);
++  flyPoints(
++    $('pops'),
++    `+${pts}`,
++    { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight },
++    $('score'),
++  );
++  scoreFrom = shownScore;
++  scoreAt = -0.42; // the count starts when the points arrive
++  const glow = $('edge');
++  glow.classList.remove('on');
++  void glow.offsetWidth;
++  glow.classList.add('on');
++}
++/** The score counts up to its real value. */
++function rollScore(dt) {
++  if (scoreAt >= 1) return;
++  const before = scoreAt;
++  scoreAt = Math.min(1, scoreAt + dt / (scoreAt < 0 ? 1 : 0.4));
++  shownScore = scoreAt < 1 ? Math.round(lerp(scoreFrom, S.score, Math.max(0, scoreAt))) : S.score;
++  $('score').textContent = shownScore.toLocaleString();
++  if (before < 0 && scoreAt >= 0) {
++    $('score').classList.remove('bump');
++    void $('score').offsetWidth;
++    $('score').classList.add('bump');
++  }
++}
+ function land() {
+   const s = S.shot,
+     { x, y } = s;
+@@ -1230,7 +1314,7 @@
+     S.goals++;
+     S.combo++;
+     cheer = 1;
+-    ripple = { x, y, a: s.blast !== undefined ? 1.2 : 0.75, t: 0 };
++    ripple = { x, y, a: s.blast !== undefined ? 1.7 : 1.2, t: 0 };
+     const got = S.star && S.all.some((b) => Math.hypot(S.star.x - b.x, S.star.y - b.y) < 0.62);
+     let pts = (100 + Math.round(s.quick * 50) + (s.close ? 50 : 0) + (s.fake ? 50 : 0)) * mult();
+     if (got) {
+@@ -1249,24 +1333,22 @@
+       S.shake = 0.45;
+       if (s.blast >= 0) arms[s.blast].to.z = -1.4;
+     }
+-    pop(
+-      s.blast !== undefined
+-        ? 'Boom!'
+-        : got
+-          ? 'Star!'
+-          : s.fake
+-            ? 'Faked her out!'
+-            : s.close
+-              ? 'So close!'
+-              : ['Goal!', 'Fooled her!', 'Top class!', 'Yes!'][S.shots % 4],
+-      got ? 'gold' : s.close || s.fake || s.blast !== undefined ? 'hot' : '',
+-      x,
+-      y + 0.5,
+-    );
+-    pop('+' + pts, 'pts', x, y - 0.25);
++    celebrate(x, y, pts, {
++      word:
++        s.blast !== undefined
++          ? 'BOOM!'
++          : got
++            ? 'STAR!'
++            : s.fake
++              ? 'FAKED HER!'
++              : s.close
++                ? 'SO CLOSE!'
++                : ['GOAL!', 'FOOLED HER!', 'TOP CLASS!', 'YES!'][S.shots % 4],
++      special: got || s.fake || s.close || s.blast !== undefined,
++    });
+     face.tsmile = -0.9;
+     face.tlid = 0.1;
+-    face.squash = 0.22;
++    face.squash = 0.42;
+     S.wait = 0.5;
+     if (S.stars >= 3) {
+       S.stars = 0;
+@@ -1322,11 +1404,9 @@
+     S.wait = 0.85;
+   }
+   hud();
+-  $('score').classList.remove('bump');
+-  void $('score').offsetWidth;
+-  if (s.kind === 'goal') $('score').classList.add('bump');
+ }
+ function landPick() {
++  rise(false);
+   const { x, y } = S.shot,
+     l = loons.find((l) => Math.hypot(l.x - x, (1.9 - y) * 0.92) < 1.02);
+   loons.forEach((q) => {
+@@ -1378,8 +1458,8 @@
+   if (S.won) {
+     play('win');
+     cheer = 3;
+-    for (let i = 0; i < 6; i++) setTimeout(() => burst(rnd(4, -4), 3.5, 1, 28, 6), i * 260);
+-    arms.forEach((a) => (a.want = 0));
++    storm?.start();
++    if (!lite) stamp($('pops'), 'YOU FOOLED HER!', `${S.score.toLocaleString()} points`, true, 5200);
+   }
+   $('head').textContent = S.won
+     ? 'You fooled Octavia!'
+@@ -1408,6 +1488,13 @@
+     stats.append(row);
+   }
+   $('mute').classList.add('over');
++  if (S.won && !lite) S.dance = 5;
++  else showReport();
++}
++/** The card with the score. After a win it waits until the party has had its moment. */
++function showReport() {
++  S.dance = 0;
++  document.querySelector('.stamp.long')?.remove();
+   $('over').hidden = false;
+   showMap();
+   $('again').focus({ preventScroll: true });
+@@ -1427,11 +1514,14 @@
+     e.target.tagName !== 'BUTTON'
+   ) {
+     e.preventDefault();
+-    start();
++    if (S.dance > 0) showReport();
++    else start();
+   }
+ });
+ 
+-const GOLD = new T.Color(C.gold),
++const RIM = rim.color.clone(),
++  RIM2 = rim2.color.clone(),
++  GOLD = new T.Color(C.gold),
+   BLUE = new T.Color(C.glove),
+   ease = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-dt * k));
+ function step(real) {
+@@ -1440,7 +1530,8 @@
+   const t = S.t,
+     m = S.mode,
+     live = m !== 'title' && m !== 'over';
+-  music(live ? S.round : 0);
++  const choosing = m === 'pick' || m === 'pickfly' || m === 'picked';
++  music(live ? S.round : m === 'over' && S.won ? 'party' : 0, S.combo, choosing);
+   tension(S.mode === 'fly' && S.slow < 1);
+   if (m === 'ready' || m === 'after' || m === 'picked') {
+     S.wait -= dt;
+@@ -1565,7 +1656,23 @@
+   if (S.mode === 'over') {
+     for (const a of arms) a.dive = lerp(a.dive, 0, 0.1);
+     heat.material.opacity = ease(heat.material.opacity, S.won ? 0 : 0.82, 3, dt);
+-    if (S.won) face.hop = Math.max(face.hop, 0.25);
++    if (S.won) {
++      const joins = (storm?.age ?? 9) > 1.6,
++        b = pulse();
++      face.tsmile = joins ? 1 : -1;
++      face.tlid = joins ? 0.03 : 0;
++      face.tlean = joins ? Math.sin(Math.PI * b * 0.5) * 0.9 : 0;
++      face.tx = joins ? Math.sin(b * 0.5) * 0.6 : Math.sin(t * 9) * 0.8;
++      face.hop = joins ? Math.max(face.hop, 0.5) : 0;
++      arms.forEach((a, i) => {
++        a.want = joins ? 1 : 0;
++        if (joins && Math.floor(b) % 2 === i % 2) a.vel = Math.max(a.vel, 0.3 * Math.exp(-(b % 1) * 5));
++      });
++      if (S.dance > 0) {
++        S.dance -= real;
++        if (S.dance <= 0) showReport();
++      }
++    }
+   }
+   // what changes from round to round
+   S.amp = ease(S.amp, S.wantAmp, 2.5, dt);
+@@ -1573,8 +1680,9 @@
+   G.position.x = S.sway;
+   S.dark = ease(S.dark, S.wantDark, 4, dt);
+   const d = S.dark;
+-  sun.intensity = 3.1 * (1 - 0.94 * d);
+-  sky.intensity = 1.15 * (1 - 0.9 * d);
++  fest = ease(fest, storm?.on ? 1 : 0, 2.5, real);
++  sun.intensity = 3.1 * (1 - 0.94 * d) * (1 - 0.5 * fest);
++  sky.intensity = 1.15 * (1 - 0.9 * d) * (1 - 0.25 * fest);
+   back.material.color.setScalar(1 - 0.88 * d);
+   white.emissive.setScalar(0.5 * d);
+   star.material.emissiveIntensity = 0.55 + d;
+@@ -1583,6 +1691,17 @@
+   lamp.target.position.lerp(aim.position, 1 - Math.exp(-dt * 14));
+   rim.intensity = 60 * (1 - 0.6 * d);
+   rim2.intensity = 34 * (1 - 0.4 * d);
++  if (fest > 0.01) {
++    back.material.color.multiplyScalar(1 - 0.5 * fest);
++    const h = calm ? 0.9 : pulse() / 16;
++    rim.color.setHSL(h % 1, 0.9, 0.65);
++    rim2.color.setHSL((h + 0.45) % 1, 0.9, 0.65);
++    rim.intensity *= 1 + 2 * fest;
++    rim2.intensity *= 1 + 3 * fest;
++  } else {
++    rim.color.copy(RIM);
++    rim2.color.copy(RIM2);
++  }
+   S.duck = ease(S.duck, m === 'pick' || m === 'pickfly' || m === 'picked' ? 1 : 0, 7, dt);
+   oct.position.y = -1.95 * S.duck;
+   const buttered = S.pow.butter > 0 && live ? 1 : 0;
+@@ -1625,6 +1744,9 @@
+   cheer = Math.max(live && S.round === 8 ? 0.22 : 0, cheer - dt * 0.8);
+   S.shake = Math.max(0, S.shake - real);
+   if (lite) return;
++  party.update(real);
++  storm.update(real);
++  rollScore(real);
+   rippleNet(t);
+   moveCrowd(t);
+   moveOctavia(dt, t);
+@@ -1636,33 +1758,63 @@
+     tight = S.mode === 'title' ? -2.6 : S.mode === 'fly' && !calm ? -0.7 * S.f : 0;
+   look = ease(
+     look,
+-    S.mode === 'over' ? (cam.aspect > 1 ? -0.6 : -1.9) : S.mode === 'title' ? 0.55 : 1.65,
++    S.mode === 'over'
++      ? S.won
++        ? S.dance > 0
++          ? 1.7
++          : cam.aspect > 1
++            ? -1.5
++            : -2.6
++        : cam.aspect > 1
++          ? -0.6
++          : -1.9
++      : S.mode === 'title'
++        ? 0.55
++        : 1.65,
+     5,
+     real,
+   );
+   camZ0 = ease(camZ0, tight, 5, real);
+-  cam.position.set(Math.sin(S.t * 53) * k, 2.35 + Math.cos(S.t * 47) * k, camZ + camZ0);
+-  cam.lookAt(0, look, 0);
++  const lunge = party.look;
++  const turn = calm ? 0 : Math.sin(storm.age * 0.4) * 2.2 * fest;
++  cam.position.set(
++    Math.sin(S.t * 53) * k + lunge.x * 0.5 + turn,
++    2.35 + Math.cos(S.t * 47) * k + lunge.y * 0.4 + 2.3 * fest,
++    camZ + camZ0 + lunge.z + 1.6 * fest,
++  );
++  cam.lookAt(lunge.x, look + lunge.y, 0);
+   cam.updateMatrixWorld();
+   placeRead();
+ }
+-let camZ0 = -2.6,
++let fest = 0, // how much of a party it is, from 0 to 1
++  camZ0 = -2.6,
+   look = 0.55,
+   prev = 0;
+ size();
+ hud();
+ $('best0').textContent = best ? `Your best: ${best.toLocaleString()}` : '';
+ document.fonts?.load?.('700 50px Fredoka');
++/** One picture's worth of time. While it is held on a hit, only the celebration moves. */
++function tick(real) {
++  if (hold <= 0) return step(real);
++  hold -= real;
++  step(0);
++  party.update(real);
++}
+ const frame = (now) => {
+-  step(Math.min(0.05, (now - prev) / 1000 || 0.016));
+-  prev = now;
+-  R.render(scene, cam);
+-  requestAnimationFrame(frame);
++  requestAnimationFrame(frame); // first, so that one mistake can never stop the game
++  try {
++    tick(Math.min(0.05, (now - prev) / 1000 || 0.016));
++  } finally {
++    prev = now;
++    R.render(scene, cam);
++  }
+ };
+ if (window.testMode)
+   window.game = {
+     S,
+     step,
++    frame: tick,
+     shoot,
+     start,
+     ready,

@@ -1,0 +1,165 @@
+/* What you see when you score, and when you win. Loaded after style.css. */
+#edge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 45%, #ffb83d99 100%);
+  mix-blend-mode: screen;
+}
+#edge.on {
+  animation: edge 0.6s ease-out;
+}
+@keyframes edge {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.stamp {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--line) + 4px);
+  transform: translate(-50%, -42%) rotate(-3deg);
+  text-align: center;
+  white-space: nowrap;
+  animation: stamp-out 0.22s ease-in 0.68s both;
+}
+.stamp b {
+  display: block;
+  font-size: clamp(46px, 10.5vw, 132px);
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+}
+.stamp i {
+  display: inline-block;
+  white-space: pre;
+  font-style: normal;
+  color: #fff;
+  -webkit-text-stroke: 0.13em #3b1537;
+  paint-order: stroke fill;
+  text-shadow: 0 0.07em 0 #3b1537;
+  animation: stamp-in 0.26s cubic-bezier(0.2, 1.7, 0.4, 1) calc(var(--i) * 14ms) both;
+}
+.stamp.hot i {
+  color: #ffd23f;
+}
+.stamp span {
+  display: inline-block;
+  margin-top: 0.3em;
+  padding: 0.12em 0.7em;
+  border-radius: 99px;
+  background: #ffc233;
+  color: #3b1537;
+  font-size: clamp(17px, 2.5vw, 30px);
+  font-weight: 700;
+  animation: stamp-in 0.24s cubic-bezier(0.2, 1.7, 0.4, 1) 0.13s both;
+}
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: scale(2.3);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes stamp-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -30%) rotate(-3deg) scale(1.1);
+  }
+}
+.fly {
+  position: absolute;
+  font-size: clamp(26px, 4vw, 46px);
+  color: #ffd23f;
+  -webkit-text-stroke: 0.14em #3b1537;
+  paint-order: stroke fill;
+  animation: fly 0.46s cubic-bezier(0.5, -0.35, 0.75, 0.6) 0.08s both;
+}
+@keyframes fly {
+  0% {
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+  25% {
+    transform: translate(-50%, -50%) scale(1.15);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.75);
+  }
+}
+#score.bump {
+  animation: bank 0.3s ease-out;
+}
+@keyframes bank {
+  0% {
+    transform: none;
+  }
+  30% {
+    transform: scale(1.42);
+    color: #ffd23f;
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp i,
+  .stamp span,
+  .fly {
+    animation: none;
+  }
+  .fly {
+    display: none;
+  }
+  #edge.on {
+    animation: none;
+  }
+}
+#under {
+  transition: opacity 0.12s;
+}
+body:has(.stamp) #under {
+  opacity: 0;
+}
+.stamp.long {
+  top: 19%;
+  width: 100%;
+  animation: none;
+  z-index: 2;
+}
+.stamp.long b {
+  font-size: clamp(38px, 8.6vw, 118px);
+}
+.stamp.long i {
+  animation:
+    stamp-in 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) calc(var(--i) * 30ms) both,
+    sway 0.9s ease-in-out calc(0.5s + var(--i) * 60ms) infinite alternate;
+}
+.stamp.long span {
+  font-size: clamp(20px, 3vw, 36px);
+}
+@keyframes sway {
+  to {
+    translate: 0 -0.12em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp.long i {
+    animation: none;
+  }
+}

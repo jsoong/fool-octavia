@@ -8,6 +8,7 @@ export default defineConfig({
   testMatch: '*.spec.mjs',
   timeout: 90_000,
   workers: 1,
+  maxFailures: 4, // no point in waiting for the rest
   reporter: 'list',
   outputDir: `${import.meta.dirname}/test-results`,
   use: {

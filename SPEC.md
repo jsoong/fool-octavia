@@ -1,5 +1,7 @@
 # Fool Octavia: specification
 
+Built so far: sections 1 to 4b. Sections 5 to 9, and job 3 in section 4, are planned for after the contest.
+
 ## 1. The game as it is now
 
 Do not change anything in this section unless a job says so.
@@ -18,7 +20,7 @@ Do not change anything in this section unless a job says so.
 
 ### Test hooks
 
-The checks set `window.testMode` before the page loads. In that case the game does not start its own loop. It puts its parts on `window.game` instead: `S, step, shoot, start, ready, pick, enter, wear, point, land, over, render, info, arms, aim, loons, inks`. With `testMode` set to `rules` it also skips all drawing and sound. Keep both working in every job.
+The checks set `window.testMode` before the page loads. In that case the game does not start its own loop. It puts its parts on `window.game` instead: `S, step, frame, shoot, start, ready, pick, enter, wear, point, land, over, render, info, arms, aim, loons, inks`. With `testMode` set to `rules` it also skips all drawing and sound. Keep both working in every job.
 
 ## 2. Look and words
 
@@ -184,6 +186,65 @@ Two things make this go wrong:
 - **Circular imports.** `base.js` imports only Three.js, and `state.js` only `brain.js`. A file may import from the files above it in the table, never from the ones below.
 
 No file in `src` may be longer than 500 lines.
+
+## 4b. Job 2b: the finished show, and online
+
+The sound, the goal celebration and the party were worked out on a separate test page. `prototype/game.js` is that page's game, and `prototype/changes.diff` shows what changed there. It is a picture of what to build, not a file to copy: the project has since been split into modules (`fx.cheer` instead of `cheer`, and so on).
+
+These four files are finished. Use them, do not change them.
+
+| File | What it offers |
+|---|---|
+| `src/sound.js` | `audio()`, `play(name, delay, arg)`, `music(round, inARow, choosing)`, `murmur(0 to 1)`, `tension(on)`, `rise(on)`, `setSound(on)`, `beat()`. It plays the files in `public/sound`, and it can never throw |
+| `src/party.js` | `createParty(...)` with `goal`, `update`, `jump`, `look` and `shock`, and the words: `stamp(...)` and `flyPoints(...)` |
+| `src/storm.js` | `createStorm(...)` with `start`, `stop`, `place`, `hat`, `update`, `on` and `age` |
+| `src/show.css` | The styles for all of it |
+
+### 4b.1 Sounds
+
+The old `SFX`, `A` and `master` are gone.
+
+| When | Call |
+|---|---|
+| A game starts | `play('press')` |
+| A new round | `play('round')` |
+| Ink | `play('ink', 0.1)` |
+| A turn begins | `murmur(...)`: 0.25 on the last heart, otherwise 0.45 plus 0.06 for each goal in a row, at most 1. On the last heart also `play('beat')` |
+| A shot, also at a balloon | `play('kick')` |
+| A goal | `play('goal', 0, S.combo)`. After a fake that worked, also `play('fake', 0.4)` |
+| A star | `play('star', 0.12)` |
+| A heart comes back | `play('heart', 0.25)` |
+| A new glove snaps on | `play('glove')` |
+| No goal | `play(s.kind)`, which is `save`, `miss` or `late` |
+| The clock runs low | `play('tick', 0, 1 - f / 0.4)`, where the old tick was |
+| Choosing a power | `rise(true)` when the balloons appear, `rise(false)` when the shot lands |
+| A balloon pops | `play('burst')` and `play('power', 0.12)` |
+| The game ends | `murmur(0.35)`. After a loss `play('over', 0.35)`, after a win `play('win')` |
+| The sound button | `setSound(!fx.mute)` |
+| Every step | `music(...)` with the round, or 0 outside a game, or `'party'` after a win; the goals in a row; and whether a power is being chosen. Then `tension(...)` while a shot flies in slow motion |
+
+### 4b.2 A goal
+
+- `party.goal(...)` returns how long the picture freezes. While it does, `tick` runs `step(0)` and only the celebration moves.
+- The big word replaces the old small words and points for goals. The points fly to the score, and the score counts up to its real value. All other small words stay.
+- The camera leans to the ball and back (`party.look`).
+- Octavia gasps (`party.shock()`): small pupils, big eyes, an open mouth.
+- The crowd jumps (`party.jump(...)`).
+
+### 4b.3 Winning
+
+- `S.dance` counts down from 5 seconds before the card shows. A click after the first second, or Enter or Space, shows it at once. In `rules` mode the card shows right away.
+- The crowd storms the pitch (`storm`), the lights change color, and the camera rises a little.
+- Octavia sulks for 1.6 seconds and then joins in.
+- Play again puts everything back.
+
+### 4b.4 The frame loop
+
+`frame` asks for the next picture **first**, then runs `tick` in `try`/`finally`. Before this, one mistake anywhere stopped the game for good.
+
+### 4b.5 Online
+
+`.github/workflows/pages.yml` runs on every push to `main` and by hand. It runs `npm ci` and `npm run build`, then publishes `dist` to GitHub Pages with the official actions.
 
 ## 5. Job 4: leaderboard and booth flow
 

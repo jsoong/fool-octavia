@@ -27,8 +27,10 @@ if (process.argv[2] === '--lock') {
   process.exit(0);
 }
 
-const job = Number(process.argv[2] ?? NaN);
-if (!Number.isInteger(job) || job < 0 || job > 9) {
+// '2' is job 2. '2b' comes after it, so it counts as 2.5.
+const name = String(process.argv[2] ?? '').toLowerCase();
+const job = /^\db?$/.test(name) ? parseInt(name) + (name.endsWith('b') ? 0.5 : 0) : NaN;
+if (Number.isNaN(job)) {
   console.log('Say which job to check, for example: npm run check 1   (0 checks the starter)');
   process.exit(1);
 }
@@ -75,8 +77,8 @@ const steps = [
 for (const { title, run } of steps) {
   console.log(`\n--- ${title}`);
   if (!run()) {
-    console.log(`\nJOB ${job} IS NOT DONE. This failed: ${title}`);
+    console.log(`\nJOB ${name} IS NOT DONE. This failed: ${title}`);
     process.exit(1);
   }
 }
-console.log(`\nJOB ${job}: ALL CHECKS PASSED.`);
+console.log(`\nJOB ${name}: ALL CHECKS PASSED.`);
