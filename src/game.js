@@ -2,7 +2,9 @@ import * as T from 'three';
 import { Brain, judge, glovesFor, clockFor, GOAL, GRID, REACH, ROUNDS, TO_WIN } from './brain.js';
 import { $, V, lerp, clamp, rnd, C, lite, calm } from './base.js';
 import { S, LAG, fx } from './state.js';
-import { audio, SFX, music, A, master } from './sound.js';
+import { audio, play, music, murmur, tension, rise, setSound, beat } from './sound.js';
+import { createParty, flyPoints, stamp } from './party.js';
+import { createStorm } from './storm.js';
 import { report, reading } from './stats.js';
 
 // ---------- stage ----------
@@ -301,16 +303,33 @@ for (let i = 0; i < crowdN; i++) {
   );
 }
 scene.add(crowd, eyesI);
+let party = null,
+  storm = null;
+const eyeAt = V(0, 0, 0),
+  body = { position: V(0, 0, 0), rotation: new T.Euler() };
 function moveCrowd(t) {
   fans.forEach((f, i) => {
-    const hop = Math.abs(Math.sin(t * (3 + fx.cheer * 6) * f.k + f.p)) * (0.05 + fx.cheer * 0.55);
-    O.position.set(f.x, f.y + hop, f.z);
-    O.rotation.set(0, 0, Math.sin(t * 2 + f.p) * 0.07);
-    O.scale.set(f.s * (1 - hop * 0.12), f.s * (1.12 + hop * 0.2), f.s);
+    if (storm?.on) {
+      const p = storm.place(i, f);
+      O.position.set(p.x, p.y, p.z);
+      O.rotation.set(0, p.yaw, p.tilt);
+      O.scale.set(f.s * (1 - p.squash * 0.5), f.s * (1.12 + p.squash), f.s * (1 - p.squash * 0.5));
+    } else {
+      const hop =
+        Math.abs(Math.sin(t * (3 + fx.cheer * 6) * f.k + f.p)) * (0.05 + fx.cheer * 0.3) +
+        (party?.jump(f.x, f.k - 0.7) ?? 0);
+      O.position.set(f.x, f.y + hop, f.z);
+      O.rotation.set(0, 0, Math.sin(t * 2 + f.p) * 0.07);
+      O.scale.set(f.s * (1 - hop * 0.12), f.s * (1.12 + hop * 0.2), f.s);
+    }
     O.updateMatrix();
     crowd.setMatrixAt(i, O.matrix);
+    storm?.on && storm.hat(i, f, O);
+    body.position.copy(O.position);
+    body.rotation.copy(O.rotation);
     for (const s of [0, 1]) {
-      O.position.set(f.x + (s ? 0.17 : -0.17) * f.s, f.y + hop + 0.16 * f.s, f.z + 0.5 * f.s);
+      eyeAt.set((s ? 0.17 : -0.17) * f.s, 0.16 * f.s, 0.5 * f.s).applyEuler(body.rotation);
+      O.position.copy(body.position).add(eyeAt);
       O.scale.setScalar(f.s);
       O.updateMatrix();
       eyesI.setMatrixAt(i * 2 + s, O.matrix);
@@ -371,10 +390,18 @@ const eyes = [-1, 1].map((s) => {
   const lid = mesh(new T.SphereGeometry(0.375, 28, 14, 0, 6.2832, 0, Math.PI / 2), skin);
   g.add(lid);
   head.add(g);
-  return { pu, lid, s };
+  return { g, pu, lid, s };
 });
 const mouth = mesh(new T.TorusGeometry(0.17, 0.042, 10, 24, Math.PI), dark, 0, -0.3, 0.83, false);
 head.add(mouth);
+const gape = ball3(0.17, dark, 0, -0.38, 0.76);
+gape.castShadow = false;
+gape.visible = false;
+head.add(gape);
+if (!lite) party = createParty({ scene, home: () => G, post, crowd: crowd.material, back, calm });
+const pulse = () => beat() ?? S.t * 2.2;
+if (!lite) storm = createStorm({ scene, fans, crowd: crowd.material, head, cam, calm, beat: pulse });
+let hold = 0;
 const grip = { v: 1 };
 class Tentacle {
   constructor(i) {
@@ -568,7 +595,8 @@ function moveOctavia(dt, t) {
   face.lean = lerp(face.lean, face.tlean, k * 0.6);
   face.squash *= Math.exp(-dt * 6);
   face.hop *= Math.exp(-dt * 3);
-  const blink = t % 3.7 < 0.12 ? 1 : 0,
+  const gasp = party?.shock() ?? 0,
+    blink = t % 3.7 < 0.12 && !gasp ? 1 : 0,
     bob = Math.sin(t * 2.2) * 0.045,
     sq = face.squash * Math.sin(t * 26) * 0.5 + bob * 0.4;
   head.scale.set(1 - sq, 1 + sq, 1 - sq);
@@ -578,14 +606,19 @@ function moveOctavia(dt, t) {
   head.rotation.x = -face.y * 0.12;
   for (const e of eyes) {
     const d = V(face.x * 1.25, face.y * 1.1, 1).normalize();
-    e.pu.position.copy(d).multiplyScalar(0.27);
+    e.pu.position.copy(d).multiplyScalar(0.27 + 0.045 * gasp);
     e.pu.lookAt(e.pu.getWorldPosition(V(0, 0, 0)).add(d));
-    e.lid.rotation.x = lerp(-1.05, 0.55, Math.max(face.lid, blink));
+    e.pu.scale.set(1 - 0.4 * gasp, 1 - 0.4 * gasp, 1);
+    e.g.scale.setScalar(1 + 0.2 * gasp);
+    e.lid.rotation.x = lerp(-1.05, 0.55, Math.max(face.lid * (1 - gasp), blink));
     e.lid.rotation.z = e.s * (face.smile < 0 ? 0.28 : -0.12);
   }
   mouth.rotation.z = face.smile > 0 ? Math.PI : 0;
   mouth.scale.set(1 + Math.abs(face.smile) * 0.35, Math.max(0.12, Math.abs(face.smile)) * 1.15, 1);
   mouth.position.y = face.smile > 0 ? -0.25 : -0.36;
+  mouth.visible = gasp < 0.05;
+  gape.visible = !mouth.visible;
+  gape.scale.set(0.8 + 0.25 * gasp, 0.7 + 0.75 * gasp, 0.5);
   for (const a of arms) a.update(dt, t, face.lean * 0.5);
 }
 
@@ -819,7 +852,10 @@ const ICON = {
   star: '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.700 7.200.8-5.400 4.900 1.500 7.100L12 17.900l-6.300 3.600 1.500-7.100L1.800 9.500 9 8.700z"/></svg>',
 };
 let shownRead = null,
-  shownLives = 3;
+  shownLives = 3,
+  shownScore = 0,
+  scoreFrom = 0,
+  scoreAt = 1;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
   mult = () => Math.min(5, 1 + Math.floor(S.combo / 3));
 function hud() {
@@ -861,7 +897,10 @@ function hud() {
     void $('hearts').offsetWidth;
     $('hearts').classList.add('shake');
   }
-  $('score').textContent = S.score.toLocaleString();
+  if (scoreAt >= 1) {
+    shownScore = S.score;
+    $('score').textContent = shownScore.toLocaleString();
+  }
   const m = mult();
   $('combo').textContent = m > 1 ? `x${m}` : '';
   $('next').textContent =
@@ -913,6 +952,7 @@ function banner(big, small) {
 }
 function start() {
   audio();
+  play('press');
   Object.assign(S, {
     mode: 'ready',
     lives: 3,
@@ -929,8 +969,12 @@ function start() {
     pow: {},
     slow: 1,
     won: false,
+    dance: 0,
   });
+  storm?.stop();
+  document.querySelector('.stamp.long')?.remove();
   shownRead = null;
+  scoreAt = 1;
   $('mute').classList.remove('over');
   marks.clear();
   heat.material.opacity = 0;
@@ -956,7 +1000,7 @@ function enter() {
     S.round === 8 ? 'Final round' : `Round ${S.round}`,
     S.round === 8 ? `Score ${TO_WIN} to beat her` : ROUNDS[S.round],
   );
-  SFX.round();
+  play('round');
   hud();
   placeRead();
 }
@@ -980,7 +1024,7 @@ function ready() {
       b.g.position.set(-3 + i * 2 + rnd(0.6, -0.6), rnd(2.5, 0.7), 1.5);
       b.g.rotation.z = rnd(6);
     });
-    SFX.ink();
+    play('ink', 0.1);
     face.squash = 0.3;
   } else inks.forEach((b) => (b.on = 0));
   S.star =
@@ -1008,7 +1052,8 @@ function ready() {
   face.tlid = 0.04;
   face.tsmile = S.lives === 1 ? 0.9 : 0.5;
   face.tlean = 0;
-  if (S.lives === 1) SFX.beat();
+  murmur(S.lives === 1 ? 0.25 : Math.min(1, 0.45 + 0.06 * S.combo));
+  if (S.lives === 1) play('beat');
   hud();
 }
 function pick() {
@@ -1031,6 +1076,7 @@ function pick() {
     l.t.material.needsUpdate = true;
   });
   banner('Pick a power', 'Shoot a balloon');
+  rise(true);
 }
 const ray = new T.Raycaster(),
   plane = new T.Plane(V(0, 0, 1), 0),
@@ -1060,6 +1106,7 @@ R.domElement.addEventListener('pointermove', (e) => {
 });
 R.domElement.addEventListener('pointerdown', (e) => {
   audio();
+  if (S.dance > 0 && S.dance < 4) return showReport();
   const p = toGoal(e);
   if (!p || !playing()) return;
   point(p.x, p.y);
@@ -1089,7 +1136,7 @@ function shoot(x, y) {
     S.curve = 0;
     S.shot = { x: clamp(x, -6, 6), y: Math.min(y, 5) };
     aim.visible = false;
-    SFX.kick();
+    play('kick');
     return;
   }
   if (S.mode !== 'aim') return;
@@ -1145,7 +1192,7 @@ function shoot(x, y) {
     gap,
   });
   aim.visible = false;
-  SFX.kick();
+  play('kick');
   S.brain.learn(learnedX, learnedY);
   for (const p of ['triple', 'butter', 'blind']) if (S.pow[p] > 0) S.pow[p]--;
   S.gloves.forEach((q, i) => arms[i].to.set(q.x, q.y, 0.32));
@@ -1158,6 +1205,42 @@ function shoot(x, y) {
   S.curve = rnd(0.9, -0.9);
   S.tense = !calm && (S.lives === 1 || r.close || (k === 8 && S.boss === TO_WIN - 1));
 }
+function celebrate(x, y, pts, { word, special }) {
+  if (lite) return;
+  hold = party.goal(x + S.sway, y, S.combo, special);
+  const line =
+    S.combo > 2 && S.combo % 3 === 0 && S.combo <= 12
+      ? `${S.combo} in a row: points x${mult()}`
+      : S.combo > 1
+        ? `${S.combo} in a row`
+        : '';
+  stamp($('pops'), word, line, special || S.combo > 2);
+  const v = V(x + S.sway, y, 0.4).project(cam);
+  flyPoints(
+    $('pops'),
+    `+${pts}`,
+    { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight },
+    $('score'),
+  );
+  scoreFrom = shownScore;
+  scoreAt = -0.42;
+  const glow = $('edge');
+  glow.classList.remove('on');
+  void glow.offsetWidth;
+  glow.classList.add('on');
+}
+function rollScore(dt) {
+  if (scoreAt >= 1) return;
+  const before = scoreAt;
+  scoreAt = Math.min(1, scoreAt + dt / (scoreAt < 0 ? 1 : 0.4));
+  shownScore = scoreAt < 1 ? Math.round(lerp(scoreFrom, S.score, Math.max(0, scoreAt))) : S.score;
+  $('score').textContent = shownScore.toLocaleString();
+  if (before < 0 && scoreAt >= 0) {
+    $('score').classList.remove('bump');
+    void $('score').offsetWidth;
+    $('score').classList.add('bump');
+  }
+}
 function land() {
   const s = S.shot,
     { x, y } = s;
@@ -1169,7 +1252,7 @@ function land() {
     S.goals++;
     S.combo++;
     fx.cheer = 1;
-    fx.ripple = { x, y, a: s.blast !== undefined ? 1.2 : 0.75, t: 0 };
+    fx.ripple = { x, y, a: s.blast !== undefined ? 1.7 : 1.2, t: 0 };
     const got = S.star && S.all.some((b) => Math.hypot(S.star.x - b.x, S.star.y - b.y) < 0.62);
     let pts = (100 + Math.round(s.quick * 50) + (s.close ? 50 : 0) + (s.fake ? 50 : 0)) * mult();
     if (got) {
@@ -1178,40 +1261,39 @@ function land() {
       S.stars++;
       star.visible = false;
       burst(S.star.x + S.sway, S.star.y, 0.3, 34, 4);
-      SFX.star();
+      play('star', 0.12);
     }
     S.score += pts;
     burst(x + S.sway, y, -0.6, 26, 4);
-    SFX.goal(S.combo);
+    play('goal', 0, S.combo);
+    if (s.fake) play('fake', 0.4);
     if (s.blast !== undefined) {
       S.shake = 0.45;
       if (s.blast >= 0) arms[s.blast].to.z = -1.4;
     }
-    pop(
-      s.blast !== undefined
-        ? 'Boom!'
-        : got
-          ? 'Star!'
-          : s.fake
-            ? 'Faked her out!'
-            : s.close
-              ? 'So close!'
-              : ['Goal!', 'Fooled her!', 'Top class!', 'Yes!'][S.shots % 4],
-      got ? 'gold' : s.close || s.fake || s.blast !== undefined ? 'hot' : '',
-      x,
-      y + 0.5,
-    );
-    pop('+' + pts, 'pts', x, y - 0.25);
+    celebrate(x, y, pts, {
+      word:
+        s.blast !== undefined
+          ? 'BOOM!'
+          : got
+            ? 'STAR!'
+            : s.fake
+              ? 'FAKED HER!'
+              : s.close
+                ? 'SO CLOSE!'
+                : ['GOAL!', 'FOOLED HER!', 'TOP CLASS!', 'YES!'][S.shots % 4],
+      special: got || s.fake || s.close || s.blast !== undefined,
+    });
     face.tsmile = -0.9;
     face.tlid = 0.1;
-    face.squash = 0.22;
+    face.squash = 0.42;
     S.wait = 0.5;
     if (S.stars >= 3) {
       S.stars = 0;
       if (S.lives < 3) {
         S.lives++;
         pop('Heart back!', 'hot', 0, 3.2);
-        SFX.heart();
+        play('heart', 0.25);
       } else {
         S.score += 500;
         pop('+500', 'gold', 0, 3.2);
@@ -1232,7 +1314,7 @@ function land() {
       const k = S.round;
       setTimeout(() => {
         pop(k === 8 ? 'All 8 gloves!' : `Glove ${k}!`, 'blue', 0, 3.35);
-        SFX.glove();
+        play('glove');
         face.tsmile = 1;
         face.tlid = 0.45;
         face.hop = 0.6;
@@ -1241,7 +1323,7 @@ function land() {
   } else {
     S.combo = 0;
     S.lives--;
-    SFX.save();
+    play(s.kind);
     face.tsmile = 1;
     face.tlid = 0.5;
     face.hop = 0.7;
@@ -1260,11 +1342,9 @@ function land() {
     S.wait = 0.85;
   }
   hud();
-  $('score').classList.remove('bump');
-  void $('score').offsetWidth;
-  if (s.kind === 'goal') $('score').classList.add('bump');
 }
 function landPick() {
+  rise(false);
   const { x, y } = S.shot,
     l = loons.find((l) => Math.hypot(l.x - x, (1.9 - y) * 0.92) < 1.02);
   loons.forEach((q) => {
@@ -1274,8 +1354,8 @@ function landPick() {
     const [id, name, , n, c] = l.p;
     l.g.visible = false;
     burst(l.x, 1.9, 0.6, 40, 5);
-    SFX.burst();
-    SFX.star();
+    play('burst');
+    play('power', 0.12);
     if (id === 'heart') {
       S.lives++;
     } else S.pow[id] = (S.pow[id] || 0) + n;
@@ -1311,12 +1391,13 @@ function over() {
       /* fine */
     }
   }
+  murmur(0.35);
   if (S.won) {
-    SFX.win();
+    play('win');
     fx.cheer = 3;
-    for (let i = 0; i < 6; i++) setTimeout(() => burst(rnd(4, -4), 3.5, 1, 28, 6), i * 260);
-    arms.forEach((a) => (a.want = 0));
-  }
+    storm?.start();
+    if (!lite) stamp($('pops'), 'YOU FOOLED HER!', `${S.score.toLocaleString()} points`, true, 5200);
+  } else play('over', 0.35);
   $('head').textContent = S.won
     ? 'You fooled Octavia!'
     : S.round > 5
@@ -1344,6 +1425,12 @@ function over() {
     stats.append(row);
   }
   $('mute').classList.add('over');
+  if (S.won && !lite) S.dance = 5;
+  else showReport();
+}
+function showReport() {
+  S.dance = 0;
+  document.querySelector('.stamp.long')?.remove();
   $('over').hidden = false;
   showMap();
   $('again').focus({ preventScroll: true });
@@ -1352,7 +1439,7 @@ $('play').onclick = $('again').onclick = start;
 $('mute').onclick = () => {
   audio();
   fx.mute = !fx.mute;
-  if (A) master.gain.value = fx.mute ? 0 : 0.5;
+  setSound(!fx.mute);
   $('mute').textContent = fx.mute ? 'Sound off' : 'Sound on';
 };
 addEventListener('keydown', (e) => {
@@ -1363,11 +1450,14 @@ addEventListener('keydown', (e) => {
     e.target.tagName !== 'BUTTON'
   ) {
     e.preventDefault();
-    start();
+    if (S.dance > 0) showReport();
+    else start();
   }
 });
 
-const GOLD = new T.Color(C.gold),
+const RIM = rim.color.clone(),
+  RIM2 = rim2.color.clone(),
+  GOLD = new T.Color(C.gold),
   BLUE = new T.Color(C.glove),
   ease = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-dt * k));
 function step(real) {
@@ -1376,7 +1466,9 @@ function step(real) {
   const t = S.t,
     m = S.mode,
     live = m !== 'title' && m !== 'over';
-  if (live) music(S.round);
+  const choosing = m === 'pick' || m === 'pickfly' || m === 'picked';
+  music(live ? S.round : m === 'over' && S.won ? 'party' : 0, S.combo, choosing);
+  tension(S.mode === 'fly' && S.slow < 1);
   if (m === 'ready' || m === 'after' || m === 'picked') {
     S.wait -= dt;
     if (m !== 'after' || S.wait < 0.3) for (const a of arms) a.dive = ease(a.dive, 0, 14, dt);
@@ -1424,7 +1516,8 @@ function step(real) {
     ring.material.color.set(f < 0.3 ? '#ff4d4d' : C.gold);
     aimClock.geometry.setDrawRange(0, Math.ceil(72 * f) * 6);
     aimClock.material.color.set(f < 0.3 ? '#ff4d4d' : C.gold);
-    if (m === 'aim' && f < 0.4 && Math.floor(before * 8) !== Math.floor(S.clock * 8)) SFX.tick();
+    if (m === 'aim' && f < 0.4 && Math.floor(before * 8) !== Math.floor(S.clock * 8))
+      play('tick', 0, 1 - f / 0.4);
     if (S.clock <= 0) {
       aim.visible = false;
       if (m === 'pick') {
@@ -1499,7 +1592,23 @@ function step(real) {
   if (S.mode === 'over') {
     for (const a of arms) a.dive = lerp(a.dive, 0, 0.1);
     heat.material.opacity = ease(heat.material.opacity, S.won ? 0 : 0.82, 3, dt);
-    if (S.won) face.hop = Math.max(face.hop, 0.25);
+    if (S.won) {
+      const joins = (storm?.age ?? 9) > 1.6,
+        b = pulse();
+      face.tsmile = joins ? 1 : -1;
+      face.tlid = joins ? 0.03 : 0;
+      face.tlean = joins ? Math.sin(Math.PI * b * 0.5) * 0.9 : 0;
+      face.tx = joins ? Math.sin(b * 0.5) * 0.6 : Math.sin(t * 9) * 0.8;
+      face.hop = joins ? Math.max(face.hop, 0.5) : 0;
+      arms.forEach((a, i) => {
+        a.want = joins ? 1 : 0;
+        if (joins && Math.floor(b) % 2 === i % 2) a.vel = Math.max(a.vel, 0.3 * Math.exp(-(b % 1) * 5));
+      });
+      if (S.dance > 0) {
+        S.dance -= real;
+        if (S.dance <= 0) showReport();
+      }
+    }
   }
   // what changes from round to round
   S.amp = ease(S.amp, S.wantAmp, 2.5, dt);
@@ -1507,8 +1616,9 @@ function step(real) {
   G.position.x = S.sway;
   S.dark = ease(S.dark, S.wantDark, 4, dt);
   const d = S.dark;
-  sun.intensity = 3.1 * (1 - 0.94 * d);
-  sky.intensity = 1.15 * (1 - 0.9 * d);
+  fest = ease(fest, storm?.on ? 1 : 0, 2.5, real);
+  sun.intensity = 3.1 * (1 - 0.94 * d) * (1 - 0.5 * fest);
+  sky.intensity = 1.15 * (1 - 0.9 * d) * (1 - 0.25 * fest);
   back.material.color.setScalar(1 - 0.88 * d);
   white.emissive.setScalar(0.5 * d);
   star.material.emissiveIntensity = 0.55 + d;
@@ -1517,6 +1627,17 @@ function step(real) {
   lamp.target.position.lerp(aim.position, 1 - Math.exp(-dt * 14));
   rim.intensity = 60 * (1 - 0.6 * d);
   rim2.intensity = 34 * (1 - 0.4 * d);
+  if (fest > 0.01) {
+    back.material.color.multiplyScalar(1 - 0.5 * fest);
+    const h = calm ? 0.9 : pulse() / 16;
+    rim.color.setHSL(h % 1, 0.9, 0.65);
+    rim2.color.setHSL((h + 0.45) % 1, 0.9, 0.65);
+    rim.intensity *= 1 + 2 * fest;
+    rim2.intensity *= 1 + 3 * fest;
+  } else {
+    rim.color.copy(RIM);
+    rim2.color.copy(RIM2);
+  }
   S.duck = ease(S.duck, m === 'pick' || m === 'pickfly' || m === 'picked' ? 1 : 0, 7, dt);
   oct.position.y = -1.95 * S.duck;
   const buttered = S.pow.butter > 0 && live ? 1 : 0;
@@ -1559,6 +1680,9 @@ function step(real) {
   fx.cheer = Math.max(live && S.round === 8 ? 0.22 : 0, fx.cheer - dt * 0.8);
   S.shake = Math.max(0, S.shake - real);
   if (lite) return;
+  party.update(real);
+  storm.update(real);
+  rollScore(real);
   rippleNet(t);
   moveCrowd(t);
   moveOctavia(dt, t);
@@ -1570,17 +1694,42 @@ function step(real) {
     tight = S.mode === 'title' ? -2.6 : S.mode === 'fly' && !calm ? -0.7 * S.f : 0;
   look = ease(
     look,
-    S.mode === 'over' ? (cam.aspect > 1 ? -0.6 : -1.9) : S.mode === 'title' ? 0.55 : 1.65,
+    S.mode === 'over'
+      ? S.won
+        ? S.dance > 0
+          ? 1.7
+          : cam.aspect > 1
+            ? -1.5
+            : -2.6
+        : cam.aspect > 1
+          ? -0.6
+          : -1.9
+      : S.mode === 'title'
+        ? 0.55
+        : 1.65,
     5,
     real,
   );
   camZ0 = ease(camZ0, tight, 5, real);
-  cam.position.set(Math.sin(S.t * 53) * k, 2.35 + Math.cos(S.t * 47) * k, fx.camZ + camZ0);
-  cam.lookAt(0, look, 0);
+  const lunge = party.look,
+    turn = calm ? 0 : Math.sin(storm.age * 0.4) * 2.2 * fest;
+  cam.position.set(
+    Math.sin(S.t * 53) * k + lunge.x * 0.5 + turn,
+    2.35 + Math.cos(S.t * 47) * k + lunge.y * 0.4 + 2.3 * fest,
+    fx.camZ + camZ0 + lunge.z + 1.6 * fest,
+  );
+  cam.lookAt(lunge.x, look + lunge.y, 0);
   cam.updateMatrixWorld();
   placeRead();
 }
-let camZ0 = -2.6,
+function tick(real) {
+  if (hold <= 0) return step(real);
+  hold -= real;
+  step(0);
+  party.update(real);
+}
+let fest = 0,
+  camZ0 = -2.6,
   look = 0.55,
   prev = 0;
 size();
@@ -1588,15 +1737,19 @@ hud();
 $('best0').textContent = fx.best ? `Your best: ${fx.best.toLocaleString()}` : '';
 document.fonts?.load?.('700 50px Fredoka');
 const frame = (now) => {
-  step(Math.min(0.05, (now - prev) / 1000 || 0.016));
-  prev = now;
-  R.render(scene, cam);
   requestAnimationFrame(frame);
+  try {
+    tick(Math.min(0.05, (now - prev) / 1000 || 0.016));
+  } finally {
+    prev = now;
+    R.render(scene, cam);
+  }
 };
 if (window.testMode)
   window.game = {
     S,
     step,
+    frame: tick,
     shoot,
     start,
     ready,

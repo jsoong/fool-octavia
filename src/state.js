@@ -40,4 +40,5 @@ export const S = {
   dark: 0,
   wantDark: 0,
   duck: 0,
+  dance: 0,
 };

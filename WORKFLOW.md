@@ -20,6 +20,7 @@ One part was tried out elsewhere first. The recorded sound, the music, the goal 
 | 2026-12-24 | 1d | Junie (gpt-6-luna) | Scoped reading-meter colors to the fill, clarified the combo badge, and changed the aim timer to a shrinking ring. |  | npm run format; npm run check 1 |
 | 2026-12-24 | 2 | Junie (gpt-6-luna) | Moved the shared helpers, mutable state and audio into their own modules. | The code was fine, but the game's sound was weak and I wanted different music. That started the test page. Then I copied files from that page into the project by mistake, and they overwrote this job. I undid that in Git. | npm run format; npm run check 2 |
 | 2026-12-24 | 2 | Junie (gpt-6-luna) | Extracted shared helpers, game state, and sound/music into `base.js`, `state.js`, and `sound.js`. | The same job again, after my mistake above. | npm run format; npm run check 2 |
+| 2026-12-27 | 2b | Junie (gpt-6-luna) | Integrated the recorded sound, goal celebration, win party, and GitHub Pages deployment. |  | npm run format; npm run check 2b |
 
 ## Moments worth telling
 
