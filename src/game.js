@@ -20,10 +20,15 @@ scene.fog = new T.Fog(C.plum, 22, 44);
 const cam = new T.PerspectiveCamera(38, 1, 0.1, 80);
 function size() {
   const w = innerWidth,
-    h = innerHeight;
+    h = innerHeight,
+    shortLandscape = h <= 540 && w / h > 1.5;
   R.setSize(w, h, false);
   cam.aspect = w / h;
-  fx.camZ = Math.max(12.4, 4.9 / (Math.tan(T.MathUtils.degToRad(19)) * cam.aspect));
+  fx.camZ = shortLandscape ? 72 : Math.max(12.4, 4.9 / (Math.tan(T.MathUtils.degToRad(19)) * cam.aspect));
+  cam.fov = shortLandscape
+    ? (2 * Math.atan(8 / (Math.hypot(fx.camZ, 0.7) * cam.aspect)) * 180) / Math.PI
+    : 38;
+  cam.far = shortLandscape ? 100 : 80;
   scene.fog.near = fx.camZ + 9;
   scene.fog.far = fx.camZ + 31;
   cam.updateProjectionMatrix();
@@ -40,6 +45,8 @@ function size() {
   document.documentElement.style.setProperty('--under', under);
 }
 addEventListener('resize', size);
+addEventListener('orientationchange', size);
+window.visualViewport?.addEventListener('resize', size);
 const sky = new T.HemisphereLight('#ffe2c4', '#2c3b4f', 1.15);
 scene.add(sky);
 const G = new T.Group();
@@ -208,9 +215,11 @@ function rippleNet(t) {
 }
 
 // theater: curtains, bunting, bulbs, crowd
+const CURTAIN_W = 28;
 const curtain = (s) => {
-  const g = new T.PlaneGeometry(5.4, 13, 60, 1),
+  const g = new T.PlaneGeometry(CURTAIN_W, 13, 300, 1),
     p = g.attributes.position;
+  g.translate((s * (CURTAIN_W - 5.4)) / 2, 0, 0);
   for (let i = 0; i < p.count; i++)
     p.setZ(i, Math.sin(p.getX(i) * 5.2) * 0.34 + Math.sin(p.getX(i) * 11) * 0.08);
   g.computeVertexNormals();
@@ -221,7 +230,7 @@ const curtain = (s) => {
 const curtains = [curtain(-1), curtain(1)];
 scene.add(...curtains);
 {
-  const g = new T.PlaneGeometry(30, 2.6, 160, 6),
+  const g = new T.PlaneGeometry(70, 2.6, 350, 6),
     p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
@@ -233,7 +242,7 @@ scene.add(...curtains);
   scene.add(mesh(g, mat('#8b1a38', { side: T.DoubleSide, roughness: 0.75 }), 0, 7.9, -3, false));
 }
 const back = mesh(
-  new T.PlaneGeometry(44, 20),
+  new T.PlaneGeometry(70, 20),
   new T.MeshBasicMaterial({
     map: paint(512, 256, (g, w, h) => {
       const k = g.createLinearGradient(0, 0, 0, h);
